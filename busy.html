@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache" />
 <meta http-equiv="Expires" content="0" />
 <title>REF ERP — Busy Data</title>
-<script>window.__BUILD_VERSION__ = '1791216080';</script>
+<script>window.__BUILD_VERSION__ = '1797963423';</script>
 <script>
 (function () {
   function checkVersion() {
@@ -27,8 +27,8 @@
   window.addEventListener('online', checkVersion);
 })();
 </script>
-<link rel="stylesheet" href="theme.css?v=1791216080">
-<link rel="stylesheet" href="ui.css?v=1791216080">
+<link rel="stylesheet" href="theme.css?v=1797963423">
+<link rel="stylesheet" href="ui.css?v=1797963423">
 <style>
   @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
   * { box-sizing:border-box; }
@@ -2322,32 +2322,58 @@ upload_token = (shown on the download screen)</pre>
     // rather than starting with whichever row is being drawn.
     var all = [name].concat(others).sort();
     return ' <span class="pill pill-amber has-tip" title="Busy holds ' +
-           all.length + ' ledgers with nearly the same name: ' + esc(all.join(' · ')) +
-           '. The balances are separate.">' + all.length + ' ledgers</span>';
+           all.length + ' ledgers with similar names: ' + esc(all.join(' · ')) +
+           '. They may be different companies. Each keeps its own balance and ' +
+           'nothing here adds them together.">' + all.length + ' ledgers</span>';
   }
 
-  /* The line above a list, so the count is seen before the rows are read. */
+  /* The line above a list, so the count is seen before the rows are read.
+
+     IT SAYS THE NAMES LOOK ALIKE. IT NEVER SAYS THEY ARE THE SAME PARTY.
+     It used to end "one customer entered twice is two ledgers", which
+     asserts exactly what this flag is not allowed to assert. Two similar
+     names in Ludhiana are often two real companies -- a proprietorship
+     that later became a private limited is ordinary -- and merging them
+     would be an accounting error, not a tidy-up.
+
+     AND IT IS NOT A GST CHECK, because it cannot be: Busy carries no
+     GSTIN. The only GST columns in the imported data are cgst, sgst,
+     igst, gst_rate and tax_category -- amounts and rates, not a party's
+     registration number. So the comparison is on the name alone and the
+     wording has to say so. (The ERP's own vendor master is a different
+     matter and blocks a duplicate GSTIN outright -- docs/09.) */
   function simNote(names) {
     var hit = names.filter(function (n) { return similarTo(n).length; });
     if (!hit.length) return '';
     return '<div class="note warn-note"><strong>' + hit.length + ' of these ' +
-      (hit.length === 1 ? 'has' : 'have') + ' another ledger with nearly the same name</strong>' +
-      ' — marked in the list, and the balances are separate in Busy. ' +
-      'One customer entered twice is two ledgers, and reading only one of them ' +
-      'is how a party with a ten-lakh advance looks like a party with nothing.</div>';
+      (hit.length === 1 ? 'has' : 'have') +
+      ' a similarly named party that also has transactions</strong>' +
+      ' — marked in the list. Busy keeps a separate balance against each name and ' +
+      'nothing here adds them together. Similar names can be two real companies, so ' +
+      'this only points them out; Busy holds no GST number to tell them apart by.</div>';
   }
 
-  /* NEARLY THE SAME NAME IS NOT THE SAME LEDGER.
+  /* A SIMILAR NAME IS NOT THE SAME PARTY, AND THIS NEVER SAYS IT IS.
 
-     Busy holds one ledger per NAME, so a party entered twice with a full
-     stop in a different place is two ledgers with two balances, and the
-     screen showed one of them as though it were the whole picture.
+     This is the screen where a split balance actually misleads you, so
+     the line goes ABOVE the ledger, not under it: Akson showed 9,97,050
+     on one name and nothing on the other, and reading either one alone
+     gave the wrong answer.
 
-     NOTHING IS MERGED. A ledger shows what Busy holds, not what the ERP
-     thinks it should hold; merging here would hide the very thing that
-     needs correcting, and correct it in the wrong book. This only says
-     so, beside the balance, and names the others so each can be opened
-     and looked at. */
+     WHAT IT CLAIMS: two names look alike and both have transactions.
+     WHAT IT MUST NEVER CLAIM: that they are one party. They may well be
+     two real companies, and merging them would be an accounting error.
+
+     IT CANNOT BE A GST CHECK. Busy carries no GSTIN -- the only GST
+     columns imported are cgst, sgst, igst, gst_rate and tax_category,
+     which are amounts and rates. So this compares names and says so.
+     If a GSTIN is ever imported the rule tightens then. The ERP's own
+     vendor master is separate and blocks a duplicate GSTIN outright,
+     with no override (docs/09); both rules are right where they live.
+
+     NOTHING IS MERGED, HERE OR ANYWHERE. A ledger shows what Busy
+     holds, not what the ERP thinks it should hold. This only points at
+     the other names so each can be opened and read on its own. */
   function lgSimilar(party) {
     var box = $('lgSimilar');
     box.innerHTML = '';
@@ -2360,15 +2386,18 @@ upload_token = (shown on the download screen)</pre>
         if (!others.length) return;
         var n = others.length + 1;
         box.innerHTML = '<div class="note warn-note">' +
-          '<div><strong>' + n + ' ledgers with nearly the same name</strong> — balances are ' +
-          'separate in Busy. This one is <strong>' + esc(party) + '</strong>; the ' +
+          '<div><strong>A similarly named party also has transactions</strong> — ' +
+          esc(String(n)) + ' ledgers in Busy carry names this close. This one is ' +
+          '<strong>' + esc(party) + '</strong>; the ' +
           (others.length === 1 ? 'other is' : 'others are') + ':</div>' +
           '<div class="chips" style="margin-top:6px">' + others.map(function (o) {
             return '<button type="button" class="chip" data-otherledger="' + esc(o.ledger) +
                    '">' + esc(o.ledger) + ' <strong>' + o.entries + '</strong></button>';
           }).join('') + '</div>' +
-          '<div class="method">Adding them together is a correction to make in Busy, not ' +
-          'here. Nothing on this screen has been merged.</div></div>';
+          '<div class="method">They may be two different companies. Busy holds no GST ' +
+          'number, so this compares the names only — it does not say they are the same ' +
+          'party. Each keeps its own balance and nothing here has been added together.' +
+          '</div></div>';
       });
   }
 

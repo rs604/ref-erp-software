@@ -2031,7 +2031,7 @@ async function openBusy(server, browser, user) {
     record('a party with a second ledger of nearly the same name is marked on the row',
       /2 ledgers/.test(seen.aksonFlag), seen.aksonFlag.slice(0, 90));
     record('and the list says so above the rows, before they are read',
-      /1 of these has another ledger with nearly the same name/.test(seen.note),
+      /1 of these has a similarly named party that also has transactions/.test(seen.note),
       seen.note.slice(0, 100));
 
     await page.evaluate(() => {
@@ -2235,10 +2235,19 @@ async function openBusy(server, browser, user) {
       JSON.stringify({ a: (cust.aFlag || '').slice(0, 50), b: (cust.bFlag || '').slice(0, 50) }));
     record('the mark names the other ledger, so the row carries the whole answer',
       /AKSON INDUSTRIES · AKSON INDUSTRIES PVT LTD/.test(cust.tip) &&
-      /balances are separate/.test(cust.tip), cust.tip.slice(0, 110));
+      /nothing here adds them together/i.test(cust.tip), cust.tip.slice(0, 140));
     record('and the customer list says so above the rows',
-      /2 of these have another ledger with nearly the same name/.test(cust.note),
+      /2 of these have a similarly named party that also has transactions/.test(cust.note),
       cust.note.slice(0, 90));
+    /* THE WORDING IS THE RULE. A flag that says "the same party" has
+       decided something it is not allowed to decide: two similar names
+       in Ludhiana are often two real companies. And it cannot be sold as
+       a GST check, because Busy carries no GSTIN to check. */
+    record('the list flag never says the two are the same party',
+      !/same party/i.test(cust.note) && !/entered twice/i.test(cust.note),
+      cust.note.slice(0, 120));
+    record('and it says plainly that Busy holds no GST number to tell them apart by',
+      /no GST number/i.test(cust.note), cust.note.slice(0, 160));
     record('a customer with one ledger is not marked — the flag is not on everything',
       cust.plain > 0, `${cust.plain} rows unmarked`);
     await page.close();
@@ -2308,14 +2317,23 @@ async function openBusy(server, browser, user) {
         rowsStillOne: document.querySelectorAll('#lgRows tr').length,
       };
     });
-    record('a ledger whose name is nearly another ledger\'s says how many there are',
-      /\b2 ledgers with nearly the same name\b/.test(flag.text), flag.text.slice(0, 110));
+    record('a ledger whose name is nearly another ledger\'s says so above the ledger',
+      /A similarly named party also has transactions/.test(flag.text) &&
+      /\b2 ledgers in Busy carry names this close\b/.test(flag.text),
+      flag.text.slice(0, 120));
     record('and names the others, so each can be opened and looked at',
       flag.others.length === 1 && flag.others[0] === 'R.S.INDUSTRIES',
       JSON.stringify(flag.others));
-    record('it says the balances are separate in Busy, and that nothing was merged',
-      /balances are separate in Busy/i.test(flag.text) &&
-      /Nothing on this screen has been merged/i.test(flag.text));
+    record('it says each keeps its own balance and nothing was added together',
+      /Each keeps its own balance/i.test(flag.text) &&
+      /nothing here has been added together/i.test(flag.text), flag.text.slice(0, 200));
+    /* THE TWO THINGS THE WORDING MAY NEVER DO. */
+    record('the ledger flag never says the two are the same party',
+      !/same party/i.test(flag.text.replace(/does not say they are the same party/i, '')) &&
+      /may be two different companies/i.test(flag.text), flag.text.slice(0, 200));
+    record('and it never passes itself off as a GST check — Busy holds no GSTIN',
+      /Busy holds no GST number/i.test(flag.text) &&
+      /compares the names only/i.test(flag.text), flag.text.slice(0, 220));
     /* THE FIGURES ARE UNTOUCHED. A flag that quietly added the two
        together would be the ERP correcting the accountant's book, in the
        wrong book, and hiding the thing that needs correcting. */
