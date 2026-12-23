@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache" />
 <meta http-equiv="Expires" content="0" />
 <title>REF ERP — Busy Data</title>
-<script>window.__BUILD_VERSION__ = '1797963423';</script>
+<script>window.__BUILD_VERSION__ = '1798027481';</script>
 <script>
 (function () {
   function checkVersion() {
@@ -27,8 +27,8 @@
   window.addEventListener('online', checkVersion);
 })();
 </script>
-<link rel="stylesheet" href="theme.css?v=1797963423">
-<link rel="stylesheet" href="ui.css?v=1797963423">
+<link rel="stylesheet" href="theme.css?v=1798027481">
+<link rel="stylesheet" href="ui.css?v=1798027481">
 <style>
   @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
   * { box-sizing:border-box; }
@@ -4566,10 +4566,18 @@ upload_token = (shown on the download screen)</pre>
             return;
           }
           $('uploadState').textContent =
-            'Loading ' + items[i].company + ' ' + items[i].fy + ' — ' + (i + 1) +
+            'Loading ' + (items[i].via === 'items' ? 'the item list'
+                          : (items[i].company + ' ' + items[i].fy)) + ' — ' + (i + 1) +
             ' of ' + items.length + '. Leave this page open.';
-          if (items[i].via === 'rows') loadRowsBatch(i, next);
-          else loadBdsFile(i, cfg, session, next);
+          /* ONLY A .bds FILE GOES TO THE PARSE SERVICE. This read
+             "via === 'rows'" and sent everything else to loadBdsFile, so a
+             recognised item list -- via 'items' -- was posted to the parse
+             service instead of to busy_items_upload, and loadItemsBatch
+             could never be reached at all. The item list is read from the
+             file in the browser, exactly like a rows file; nothing about it
+             needs the service. Named the one case that does. */
+          if (items[i].via === 'bds') loadBdsFile(i, cfg, session, next);
+          else loadRowsBatch(i, next);
         })();
       });
     });

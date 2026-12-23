@@ -488,6 +488,97 @@ async function openBusy(server, browser, user) {
       `${allRows.filter(r => r.qty === '').length} blanks left as ""`);
   }
 
+  /* ---- A FILE IS SORTED BY ITS COLUMNS, NOT BY ITS NAME ----
+     The item list and the voucher rows arrive down the same chute. If the
+     chute looked at the filename, renaming busy_items.csv to
+     ref-2026-27-rows.csv would push 2,843 items into busy_history, and
+     renaming a year of vouchers to busy_items.csv would push 98,644
+     vouchers into the item master. Both directions are tested, each with
+     the WRONG name on purpose. */
+  {
+    /* THE COLUMN NAMES ARE THE POINT OF THIS TEST; THE ROWS UNDER THEM ARE
+       NOT. The two rows below are invented -- a made-up code and a made-up
+       name. Nothing from the real busy_items.csv is copied into this repo:
+       it is live business data and this repo is public. */
+    const ITEM_COLS = 'company,fy,item_code,item,hsn,unit,unit_in_busy,alt_unit,' +
+      'alt_unit_in_busy,tax_category,busy_group,parser_version';
+    const itemsCsv = ITEM_COLS + '\n' +
+      'REF,2026-27,TEST-1,WIDGET FOR THE TEST,99999999,Kgs.,Kgs.,,,GST 18%,TEST GROUP,2026.09.21-items\n' +
+      'RS,2026-27,TEST-2,ANOTHER TEST WIDGET,99999999,Pcs,Pcs.,,,GST 18%,,2026.09.21-items\n';
+
+    // An ITEMS file wearing a ROWS file's name.
+    const { page: p1, errors: e1 } = await openBusy(server, browser, OWNER);
+    await p1.waitForSelector('#shell', { state: 'visible' });
+    await p1.evaluate(() => {
+      window.__TEST_DATA__['rpc:busy_items_upload'] =
+        () => ({ rows_in: 2, rows_kept: 2, total: 2, by_company: { REF: 1, RS: 1 } });
+    });
+    await H.go(p1, 'upload');
+    await p1.waitForTimeout(300);
+    await p1.setInputFiles('#fileInput', {
+      name: 'ref-2026-27-rows.csv', mimeType: 'text/csv', buffer: Buffer.from(itemsCsv),
+    });
+    await p1.waitForTimeout(400);
+    const said1 = (await p1.locator('#uploadState').innerText()).replace(/\s+/g, ' ');
+    record('an items file named like a rows file is still read as items',
+      /items read/.test(said1) && /not to the voucher history/.test(said1), said1.slice(0, 110));
+    const listed1 = (await p1.locator('#uploadRows').innerText()).replace(/\s+/g, ' ');
+    record('and the list calls it the item list, with no firm-and-year batch',
+      /item list/.test(listed1), listed1.slice(0, 90));
+
+    await p1.click('#loadBtn');
+    // The state line ALREADY says "item master" before the click, so waiting on
+    // that word would pass without a single row having been sent. Wait for the
+    // row's own progress cell, which only reads done or refused when it is over.
+    await p1.waitForFunction(() => {
+      const c = document.getElementById('prog-0');
+      return c && /done|refused/i.test(c.innerText);
+    }, null, { timeout: 15000 }).catch(() => {});
+    const calls1 = await p1.evaluate(() => window.__TEST_DB_CALLS__.map(c => c.name));
+    record('the items went to busy_items_upload and busy_history was never touched',
+      calls1.includes('rpc:busy_items_upload') &&
+      !calls1.includes('rpc:busy_import_stage') &&
+      !calls1.includes('rpc:busy_import_finalise'),
+      calls1.filter(n => /items_upload|import_/.test(n)).join(' · ') || 'none');
+    const done1 = (await p1.locator('#uploadRows').innerText()).replace(/\s+/g, ' ');
+    record('and the row reports how many reached the item master',
+      /in the item master/.test(done1), done1.slice(0, 110));
+    record('no script errors sorting an items file by its columns', e1.length === 0,
+      e1.slice(0, 2).join(' | '));
+    await p1.close();
+
+    // A ROWS file wearing the ITEMS file's name.
+    const { page: p2, errors: e2 } = await openBusy(server, browser, OWNER);
+    await p2.waitForSelector('#shell', { state: 'visible' });
+    await H.go(p2, 'upload');
+    await p2.waitForTimeout(300);
+    const rowsCsv = 'company,fy,kind,vch_code,sr_no,vch_type,doc_type,vch_no,vch_date,party,' +
+      'item,description,qty,rate,amount,is_lump_sum,cgst,sgst,igst,gst_rate,vch_total,' +
+      'search_text,parser_version\n' +
+      'REF,2025-26,item,X1,1,2,Purchase Bill,V1,2025-04-01,AGGARWAL STEELS,MS PIPE,LOT 1,' +
+      '10,50,500,False,0,0,0,0,500,AGGARWAL MS PIPE,2026.09.17-mdbtools\n';
+    await p2.setInputFiles('#fileInput', {
+      name: 'busy_items.csv', mimeType: 'text/csv', buffer: Buffer.from(rowsCsv),
+    });
+    await p2.waitForTimeout(400);
+    const said2 = (await p2.locator('#uploadState').innerText()).replace(/\s+/g, ' ');
+    record('a rows file named busy_items.csv is still read as vouchers',
+      /rows read/.test(said2) && /firm-and-year/.test(said2) && !/items read/.test(said2),
+      said2.slice(0, 110));
+
+    await p2.click('#loadBtn');
+    await p2.waitForFunction(() => /Finished|did NOT load|refused/.test(
+      document.getElementById('uploadState').innerText), null, { timeout: 8000 });
+    const calls2 = await p2.evaluate(() => window.__TEST_DB_CALLS__.map(c => c.name));
+    record('the vouchers went to the staging path and never to the item master',
+      calls2.includes('rpc:busy_import_stage') &&
+      !calls2.includes('rpc:busy_items_upload'),
+      calls2.filter(n => /items_upload|import_/.test(n)).join(' · ') || 'none');
+    record('no script errors sorting a rows file by its columns', e2.length === 0,
+      e2.slice(0, 2).join(' | '));
+    await p2.close();
+  }
+
   /* ============ the frozen-years limit, in plain words ============ */
   await H.go(page, 'deleted', 'REF');
   await page.waitForTimeout(400);

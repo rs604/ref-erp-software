@@ -1,8 +1,8 @@
 {
   "_refresh": "see tests/check-rpc-calls.js",
-  "_taken_from": "public schema of refcon-erp, 5 Oct 2026, after migration 82",
+  "_taken_from": "public schema of refcon-erp, 23 Dec 2026, after migration 85. Migrations 83, 84 and 85 replaced function bodies only, so every signature below is unchanged from 5 Oct 2026 and the fingerprint still matches the project: 52 functions, md5 a26d938c3ebb6a6178c3788dde6f86cc, compared line by line against the live project on 23 Dec 2026.",
   "_fingerprint": "a26d938c3ebb6a6178c3788dde6f86cc",
-  "_fingerprint_is": "md5 of fn:args|total|with_defaults for the 51 recorded functions, one per line, sorted by name. The query is in tests/README.md. Re-saving this file silences the staleness warning whether or not anything was checked; this number is what proves it was.",
+  "_fingerprint_is": "md5 of fn:args|total|with_defaults for the 52 recorded functions, one per line, sorted by name. The query is in tests/README.md. Re-saving this file silences the staleness warning whether or not anything was checked; this number is what proves it was.",
   "functions": {
     "busy_balances": {
       "args": [
