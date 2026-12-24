@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache" />
 <meta http-equiv="Expires" content="0" />
 <title>REF ERP — Admin</title>
-<script>window.__BUILD_VERSION__ = '1798027481';</script>
+<script>window.__BUILD_VERSION__ = '1798142924';</script>
 <script>
 (function() {
   function checkVersion() {
@@ -33,8 +33,8 @@
   document.addEventListener('visibilitychange', function() { if (!document.hidden) checkVersion(); });
 })();
 </script>
-<link rel="stylesheet" href="theme.css?v=1798027481">
-<link rel="stylesheet" href="ui.css?v=1798027481">
+<link rel="stylesheet" href="theme.css?v=1798142924">
+<link rel="stylesheet" href="ui.css?v=1798142924">
 <style>
   @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap');
 
@@ -1091,14 +1091,24 @@
     'documentation': ['Documentation', 'Every design decision made across this ERP, and why'],
   };
 
+  /* Counted, not guessed. "A restore from the browser's own cache does not
+     re-render" is only provable if something records that the screen was
+     drawn, so every screen change bumps this and the test reads it. */
+  window.__VIEW_RENDERS__ = 0;
+
+  /* CHANGES THE SCREEN AND NOTHING ELSE -- it must never touch history; one
+     place writes history and that is the router in nav.js. Call goMainView
+     to MOVE to a screen. Returns false if it refused to go, which is how
+     the back button learns to put the entry back. */
   function switchMainView(viewKey) {
     if (!viewTitles[viewKey]) viewKey = 'home';
     // Leaving the salary sheet by the sidebar is just as destructive as pressing Back,
     // so it gets the same confirmation rather than silently dropping the work.
     if (payrollDirty && viewKey !== 'salary-calculator') {
-      if (!confirm('You have unsaved changes on the salary sheet. Leave without saving?')) return;
+      if (!confirm('You have unsaved changes on the salary sheet. Leave without saving?')) return false;
       payrollDirty = false;
     }
+    window.__VIEW_RENDERS__++;
     if (viewKey !== 'salary-calculator') {
       setTopbarActions(''); setTopbarLead('');
       document.querySelector('#view-salary-calculator .content')?.classList.remove('content-flush');
@@ -1144,7 +1154,7 @@
       kmTrackerLoaded = true;
       loadDashboard();
     }
-
+    return true;
   }
 
 
@@ -4955,18 +4965,56 @@
      the whole point. This page only says which page it is, who is looking,
      and what to do when something on this page is chosen. */
   let refnav = null;
+  let nroute = null;
+
+  /* CLOSE WHATEVER IS OPEN ON TOP, and say whether there was anything. The
+     modal already closes on Escape; the phone's BACK BUTTON asks the same
+     question before it changes the screen, because on a phone Back is what
+     a person reaches for to dismiss something. */
+  function closeTopPanel() {
+    if (document.getElementById('appModalOverlay')) { closeModal(); return true; }
+    if (refnav && refnav.isOpen()) { refnav.setOpen(false); return true; }
+    return false;
+  }
+
+  /* MOVE to a screen: one history entry, so Back comes back here. */
+  function goMainView(view) {
+    if (nroute) nroute.go(view, null);
+    else switchMainView(view);
+  }
 
   function mountNav(user) {
     refnav = REFNav.mount({
       page: 'admin.html',
       user: user,
-      onView: (view) => { switchMainView(view); },
+      onView: (view) => { goMainView(view); },
     });
-    // Arriving from another page: the address bar says which screen was asked
-    // for, so the menu works across files and not only inside one.
+    nroute = REFNav.router({
+      page: 'admin.html',
+      user: user,
+      defaultView: 'home',
+      closeTop: closeTopPanel,
+      apply: (view) => {
+        /* The salary sheet can refuse to be left. History has already moved
+           by the time we hear about it, so put the entry back rather than
+           leave the address bar pointing at a screen that is not showing. */
+        if (switchMainView(view) === false) {
+          const now = nroute && nroute.current().view;
+          if (now && now !== view) nroute.go(now, null);
+        }
+      },
+    });
+    /* WHAT TO OPEN, in order of who knows best: the address bar -- a pasted
+       or bookmarked link, or this page reloading itself after the phone threw
+       the tab away -- then this tab's own remembered place, then home. */
     const asked = REFNav.fromHash();
-    if (asked && asked.view) switchMainView(asked.view);
-    else switchMainView('home');
+    const place = nroute.place();
+    const want = (asked && asked.view) ? asked.view
+               : ((place && place.view) ? place.view : 'home');
+    nroute.start(want, null);
+    if (place && place.y && place.view === want) {
+      window.setTimeout(() => nroute.restoreScroll(place.y), 300);
+    }
   }
 
   document.getElementById('logoutBtn').addEventListener('click', () => {

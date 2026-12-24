@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache" />
 <meta http-equiv="Expires" content="0" />
 <title>REF ERP — Busy Data</title>
-<script>window.__BUILD_VERSION__ = '1798027481';</script>
+<script>window.__BUILD_VERSION__ = '1798142924';</script>
 <script>
 (function () {
   function checkVersion() {
@@ -27,8 +27,8 @@
   window.addEventListener('online', checkVersion);
 })();
 </script>
-<link rel="stylesheet" href="theme.css?v=1798027481">
-<link rel="stylesheet" href="ui.css?v=1798027481">
+<link rel="stylesheet" href="theme.css?v=1798142924">
+<link rel="stylesheet" href="ui.css?v=1798142924">
 <style>
   @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
   * { box-sizing:border-box; }
@@ -1428,6 +1428,11 @@ upload_token = (shown on the download screen)</pre>
     loadSync();
     pageNo = 1;                            // a different firm is a different list
     refreshDocTypes();                    // the types a firm actually has
+    /* The firm goes into the address bar so a reload comes back to it, but
+       as a REPLACE: switching firm is not a screen he should have to press
+       Back through. Absent during the opening sequence, which has not built
+       the router yet -- the first screen writes it moments later. */
+    if (nroute && nroute.current().view) nroute.sameFirm(f);
   }
 
   var TITLES = {
@@ -1446,8 +1451,17 @@ upload_token = (shown on the download screen)</pre>
   var FIRM_VIEWS = { price:1, challans:1, ledger:1, reports:1, deleted:1,
                      items:1, debtors:1, creditors:1 };
 
+  /* Counted, not guessed. "A restore from the browser's own cache does not
+     re-render" is only provable if something records that the screen was
+     drawn, so every screen change bumps this and the test reads it. */
+  window.__VIEW_RENDERS__ = 0;
+
+  /* CHANGES THE SCREEN AND NOTHING ELSE. It must never touch history: one
+     place writes history and that is the router in nav.js. Call goView to
+     MOVE to a screen; this is what moving to it does. */
   function setView(v) {
     view = v;
+    window.__VIEW_RENDERS__++;
     $('view-search').style.display   = (v === 'price' || v === 'challans') ? '' : 'none';
     $('view-ledger').style.display   = (v === 'ledger') ? '' : 'none';
     $('view-reports').style.display  = (v === 'reports') ? '' : 'none';
@@ -4806,29 +4820,73 @@ upload_token = (shown on the download screen)</pre>
      loading screens -- are entries in that list, so they can be reached from
      anywhere and not only from inside this file. */
   var refnav = null;
+  var nroute = null;
+
+  /* SHOW a screen. Changes the screen and the menu's highlight, writes no
+     history: this is what both a tap and a press of Back end up calling. */
+  function applyView(v, f) {
+    if ((f === 'REF' || f === 'RS') && f !== firm) setFirm(f);
+    setView(v);
+    if (refnav) refnav.select(v, FIRM_VIEWS[v] ? firm : null);
+  }
+  /* MOVE to a screen. One history entry, so Back comes back here. Every
+     way of changing screen inside this page goes through it. */
+  function goView(v, f) {
+    if (nroute) nroute.go(v, FIRM_VIEWS[v] ? (f || firm) : null);
+    else applyView(v, f);
+  }
 
   function mountNav(user) {
     refnav = REFNav.mount({
       page: 'busy.html',
       user: user,
-      onView: function (view, firm) {
-        if (firm) setFirm(firm);
-        setView(view);
-      }
+      onView: function (v, f) { goView(v, f); }
     });
+    nroute = REFNav.router({
+      page: 'busy.html',
+      user: user,
+      defaultView: 'price',
+      apply: applyView,
+      closeTop: closeTopPanel,
+      // Losing a typed search is the part of a discarded tab that stings
+      // most, and the ticked voucher types go with it.
+      extra: function () { return { q: $('q') ? $('q').value : '', types: chosenTypes }; }
+    });
+
+    /* WHAT TO OPEN, in order of who knows best:
+         1 the address bar -- a pasted or bookmarked link, or this page
+           reloading itself after the phone threw the tab away
+         2 this tab's own remembered place
+         3 the firm he was last in, on Price History */
     var asked = REFNav.fromHash();
-    if (asked && asked.view) {
-      if (asked.firm) setFirm(asked.firm);
-      setView(asked.view);
-      if (refnav) refnav.select(asked.view, asked.firm);
-    } else if (refnav) {
+    var place = nroute.place();
+    var want = (asked && asked.view) ? asked
+             : ((place && place.view) ? place : null);
+
+    if (want) {
+      if (want.firm === 'REF' || want.firm === 'RS') setFirm(want.firm);
+      nroute.start(want.view, FIRM_VIEWS[want.view] ? firm : null);
+      // Only when it is the same screen he left: a search box filled with
+      // somebody else's screen's words would be worse than an empty one.
+      if (place && place.view === want.view && place.extra) {
+        if (place.extra.q && $('q')) { $('q').value = place.extra.q; }
+        if (place.extra.types && place.extra.types.length) {
+          chosenTypes = place.extra.types; drawChips();
+        }
+        if (place.extra.q) run();
+      }
+      if (place && place.y && place.view === want.view) {
+        // After the rows land, or there is nothing yet to scroll through.
+        window.setTimeout(function () { nroute.restoreScroll(place.y); }, 300);
+      }
+    } else {
       /* No screen asked for, so open the firm he was last in -- the same
          answer the menu folds itself to. RS is a fraction of the data and he
          works in one firm at a time; arriving in the other one every morning
          is two taps he should not have to make. */
       var last = REFNav.lastSection && REFNav.lastSection(user);
       if (last === 'REF' || last === 'RS') setFirm(last);
-      refnav.select('price', firm);
+      nroute.start('price', firm);
     }
   }
   function setNavOpen(open) { if (refnav) refnav.setOpen(open); }
@@ -5132,8 +5190,7 @@ upload_token = (shown on the download screen)</pre>
   $('view-bal').addEventListener('click', function (e) {
     var row = e.target.closest('[data-balparty]');
     if (!row) return;
-    setView('ledger');
-    if (refnav) refnav.select('ledger', firm);
+    goView('ledger');
     $('lgParty').value = row.dataset.balparty;
     loadLedger();
   });
@@ -5266,6 +5323,19 @@ upload_token = (shown on the download screen)</pre>
      handler on any element inside the page. A key the ERP owns is answered
      by the ERP, and preventDefault stops the browser doing its own thing
      with it. Nothing else gets a look in. */
+  /* CLOSE WHATEVER IS OPEN ON TOP, innermost first, and say whether there
+     was anything. Escape has always done this; the phone's BACK BUTTON now
+     asks the same question before it changes the screen, because on a phone
+     Back is what a person reaches for to dismiss something. Two callers,
+     one list -- a second copy would drift the day a panel is added. */
+  function closeTopPanel() {
+    if (window.REFUI && REFUI.closeOpen()) return true;
+    if (filtersOpen()) { openFilters(false); return true; }
+    if (navIsOpen()) { setNavOpen(false); if ($('navOpenBtn')) $('navOpenBtn').focus(); return true; }
+    if (shortcutPanelOpen()) { closeShortcutPanel(); return true; }
+    return false;
+  }
+
   var SHORTCUTS = [
     { keys: ['Ctrl+/'],  label: 'Ctrl + /',  does: 'This list',
       run: function () { toggleShortcutPanel(); } },
@@ -5275,10 +5345,7 @@ upload_token = (shown on the download screen)</pre>
            the key, so anything it does not know about never sees Escape at
            all -- which is how the party list ended up impossible to close
            with it. */
-        if (window.REFUI && REFUI.closeOpen()) return;
-        if (filtersOpen()) { openFilters(false); return; }
-        if (navIsOpen()) { setNavOpen(false); $('navOpenBtn').focus(); return; }
-        if (shortcutPanelOpen()) { closeShortcutPanel(); return; }
+        if (closeTopPanel()) return;
         if (document.activeElement === $('q')) clearSearch();
       } },
     { keys: ['Enter'],          label: 'Enter',    does: 'In the table: next cell, on to the next row at the end' },

@@ -368,13 +368,37 @@ const READ_MENU = () => {
       await page.evaluate(() => window.localStorage.getItem('refnav.section.u-owner') === 'RS'),
       await page.evaluate(() => window.localStorage.getItem('refnav.section.u-owner')));
 
-    // Come back tomorrow: the firm he was last in is the one that opens.
+    /* COME BACK TOMORROW -- a fresh arrival, which is what tomorrow is: no
+       screen in the address bar and no remembered place in this tab. Then
+       the firm he used last is the one that opens.
+
+       The hash and the tab's place are cleared here ON PURPOSE. Since 23
+       December the page writes the screen and the firm into the address bar
+       so that a reload lands back on them (docs/46, fault 2), and a RELOAD
+       therefore keeps the firm the address bar names -- that is the newer
+       and more specific rule, and the assertion under it checks exactly
+       that. This one is about arriving afresh, where there is nothing to
+       land back on and the menu's own memory is all there is. */
+    await page.evaluate(() => {
+      history.replaceState(null, '', location.pathname + location.search);
+      try { sessionStorage.clear(); } catch (e) { /* private mode */ }
+    });
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(1600);
     secs = await read();
-    record('and next time it opens the firm he used last, with the other shut',
+    record('arriving afresh it opens the firm he used last, with the other shut',
       secs.find(x => x.name === 'RS').open && !secs.find(x => x.name === 'REF').open,
       secs.map(x => `${x.name} ${x.open ? 'open' : 'shut'}`).join(' · '));
+
+    // And a RELOAD keeps the firm the address bar names, menu memory or not.
+    await page.evaluate(() => { history.replaceState(null, '', location.pathname + '#price%3AREF'); });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1600);
+    secs = await read();
+    const chip = await page.evaluate(() => document.getElementById('firmChip').textContent.trim());
+    record('but a reload lands back on the firm in the address bar, not the one the menu remembers',
+      chip === 'REF' && secs.find(x => x.name === 'REF').open && !secs.find(x => x.name === 'RS').open,
+      `chip ${chip} · ` + secs.map(x => `${x.name} ${x.open ? 'open' : 'shut'}`).join(' · '));
     await page.close();
   }
 

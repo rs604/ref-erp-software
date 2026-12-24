@@ -155,6 +155,15 @@
     '.refnav-item.active { background:var(--nav-active,rgba(255,255,255,.16));',
     '  color:var(--nav-ink-bright,#fff); font-weight:600; border-left-color:var(--nav-accent,#b7791f); }',
     '.refnav-item svg { width:17px; height:17px; flex:0 0 17px; }',
+    /* THE DRAWER OPENS SHUT, AND HE MUST STILL SEE WHERE HE IS.
+       A collapsed module that holds the screen he is on carries one small
+       amber dot -- the same colour as the "you are here" edge. It is hidden
+       the moment the module is open, because the marked row inside says it
+       better than a dot on the heading. */
+    '.refnav-dot { width:7px; height:7px; border-radius:50%; flex:0 0 7px;',
+    '  background:var(--nav-accent,#b7791f); display:none; margin-left:2px; }',
+    '.refnav-item.holds-active .refnav-dot { display:block; }',
+    '.refnav-item.holds-active.open .refnav-dot { display:none; }',
     '.refnav-item .lbl { flex:1; min-width:0; }',
     '.refnav-arrow { width:13px; height:13px; transition:transform .15s ease; opacity:.65; }',
     '.refnav-item.open .refnav-arrow { transform:rotate(90deg); }',
@@ -213,6 +222,15 @@
      in private mode throws on read AND on write, and a menu that cannot be
      drawn because a preference could not be stored is a worse fault than a
      preference that is forgotten. */
+  /* THE DRAWER AND THE SIDEBAR ARE THE SAME MARKUP AND TWO DIFFERENT
+     THINGS. 880px is the breakpoint in the CSS above; below it this is a
+     drawer covering a phone screen, above it a column with room to spare.
+     Every place the two behave differently asks this one question, so the
+     number lives in one place. */
+  function narrow() {
+    try { return window.innerWidth <= 880; } catch (e) { return false; }
+  }
+
   function memKey(user) { return 'refnav.section.' + ((user && user.id) || 'anon'); }
   function modKey(user) { return 'refnav.module.' + ((user && user.id) || 'anon'); }
   function readMem(key) {
@@ -336,12 +354,18 @@
         var real = kids.filter(function (k) { return !k.section; });
         if (!real.length) return;
         var id = 'refnav-kids-' + (n++);
-        var openNow = (entry.label === openModule);
+        /* ON A PHONE EVERY MODULE STARTS SHUT. Asked for on 23 December:
+           the drawer covers the screen, so the whole list at a glance beats
+           one module already unfolded and everything else pushed below the
+           fold. The desk sidebar is unchanged -- there is room for it there.
+           Do not "correct" this to match the comment below it. */
+        var openNow = (entry.label === openModule) && !narrow();
         html += '<button type="button" class="refnav-item' + (openNow ? ' open' : '') +
                 '" data-toggle="' + id + '" data-module="' + esc(entry.label) + '"' +
                 ' aria-expanded="' + (openNow ? 'true' : 'false') + '" aria-controls="' + id + '">' +
                 svg(ICONS[entry.icon] || ICONS.box) +
-                '<span class="lbl">' + esc(entry.label) + '</span>' + arrow() +
+                '<span class="lbl">' + esc(entry.label) + '</span>' +
+                '<span class="refnav-dot" aria-hidden="true"></span>' + arrow() +
                 '</button><div class="refnav-children' + (openNow ? ' open' : '') + '" id="' + id + '">';
 
         /* A heading and the screens under it are one thing that opens and
@@ -438,10 +462,19 @@
       }
       document.body.style.overflow = open ? 'hidden' : '';
       if (open) {
-        // The screen he is on, not the top of the list: opening the drawer
-        // should put him where he already is.
-        var go = host.querySelector('.refnav-item.active') || host.querySelector('.refnav-item');
+        /* EVERY MODULE SHUT, AND THE LIST AT THE TOP.
+           It used to focus the row he was on, which scrolled the drawer down
+           to it. With nothing unfolded there is nothing to scroll to, and
+           starting part-way down a collapsed list is worse than starting at
+           the top. The module holding his screen still carries its dot. */
+        if (narrow()) collapseAll();
+        var list = host.querySelector('.refnav-list');
+        var go = narrow()
+          ? host.querySelector('.refnav-item')
+          : (host.querySelector('.refnav-item.active') || host.querySelector('.refnav-item'));
         if (go) go.focus();
+        if (list) list.scrollTop = 0;
+        host.scrollTop = 0;
       }
     }
     function isOpen() { return shell.classList.contains('refnav-on'); }
@@ -453,6 +486,11 @@
     });
     window.addEventListener('resize', function () {
       if (window.innerWidth > 880 && isOpen()) setOpen(false);
+      /* Turning a phone sideways, or dragging a desk window wide, crosses the
+         breakpoint. The sidebar's rule is the other one: it shows the module
+         he is in. Without this he would get the phone's collapsed list on a
+         screen with room for the whole thing. */
+      if (!narrow()) openActiveModule();
     });
 
     /* Bound once, to the list, so a menu entry added to MENU later needs no
@@ -493,6 +531,23 @@
       });
       if (btn.dataset.module) rememberModule(opts.user, btn.dataset.module);
     }
+    /* Used by the drawer and by the jump back to a desk width. Shutting
+       everything never clears the active row or its dot: where he is is not
+       a thing the drawer is allowed to forget. */
+    function collapseAll() {
+      Array.prototype.forEach.call(host.querySelectorAll('[data-module]'), function (b) {
+        setModule(b, false);
+      });
+    }
+    function openActiveModule() {
+      var item = host.querySelector('.refnav-item.active');
+      if (!item) return;
+      var mod = moduleButtonOf(item);
+      if (mod) setModule(mod, true);
+      var sec = sectionButtonOf(item);
+      if (sec) setSection(sec, true);
+    }
+
     function moduleButtonOf(item) {
       var box = item.closest ? item.closest('.refnav-children') : null;
       return box ? host.querySelector('[data-toggle="' + box.id + '"]') : null;
@@ -533,7 +588,14 @@
       Array.prototype.forEach.call(host.querySelectorAll('.refnav-item'), function (n) {
         n.classList.remove('active');
       });
-      if (item) item.classList.add('active');
+      Array.prototype.forEach.call(host.querySelectorAll('[data-module]'), function (n) {
+        n.classList.remove('holds-active');
+      });
+      if (!item) return;
+      item.classList.add('active');
+      // The heading of a shut module says it holds the current screen.
+      var mod = moduleButtonOf(item);
+      if (mod) mod.classList.add('holds-active');
     }
 
     function select(view, firm) {
@@ -543,7 +605,10 @@
       // Arriving on a screen is using it: its module and its firm are the
       // ones that are open, and the ones that will be open next time.
       // Where he IS beats where he was.
-      if (item) {
+      // ON A PHONE IT MARKS AND DOES NOT UNFOLD. Opening the module here is
+      // what put Busy Data on screen already expanded every time the drawer
+      // was tapped -- the drawer's rule is every module shut.
+      if (item && !narrow()) {
         var mod = moduleButtonOf(item);
         if (mod) setModule(mod, true);
         var btn = sectionButtonOf(item);
@@ -554,10 +619,156 @@
     return { setOpen: setOpen, isOpen: isOpen, select: select, fromHash: fromHash };
   }
 
+  /* ====================================================================
+     THE BACK BUTTON, AND NOT LOSING HIS PLACE
+     ====================================================================
+
+     THE FAULT. Changing the screen inside a module never touched browser
+     history, so Price History, Ledger, Debtors and Reports were all ONE
+     history entry. Pressing Back from deep inside Busy Data had nothing
+     inside the page to go to, so it left the page and landed on the ERP
+     home screen -- everything he was doing gone. Found on a phone, where
+     Back is the main way anyone moves.
+
+     THE SHAPE. The page keeps its own setView-type function, which only
+     changes the screen and never touches history. This router is the only
+     thing that writes history, so there is exactly one place where an
+     entry can be pushed twice or not at all.
+
+       start(view, firm)  the first screen on load -- REPLACES, never
+                          pushes, or the opening screen is two entries deep
+                          and leaving the module takes two presses of Back
+       go(view, firm)     a screen change -- pushes exactly one entry
+       sameFirm(firm)     the firm changed, the screen did not -- replaces,
+                          so a reload lands in the right firm without
+                          putting a second entry in the way of Back
+
+     A PANEL IS NOT A SCREEN. Opening a filter sheet or a detail panel
+     pushes nothing. But on a phone Back is what a person reaches for to
+     dismiss something, so a Back press with a panel open CLOSES THE PANEL
+     and leaves the screen alone. Nothing was pushed when it opened, so the
+     browser has already spent an entry by the time we hear about it: we
+     put that entry back. Otherwise the next Back would skip a screen.
+
+     ON THE FIRST SCREEN, BACK STILL LEAVES. Going back must never become
+     a trap: the first screen is a replace, so there is one entry for the
+     module and Back from it goes wherever he came from. The one honest
+     limit is that a panel open on that very first screen cannot intercept
+     it -- leaving for another document does not give this page a popstate
+     to answer -- so Back leaves and the panel goes with the page.
+
+     WHERE HE WAS, AFTER THE PHONE THREW THE TAB AWAY. A phone browser
+     discards a background tab and reloads it on return; that is the
+     browser's doing and cannot be prevented. The URL now names the screen,
+     so a reload lands on it. The scroll position, and whatever the page
+     chooses to add, go in sessionStorage -- THIS tab's place, not a stale
+     one from last week -- keyed per person and per page, every read and
+     write in a try/catch because a phone in private mode throws on both. */
+  function router(opts) {
+    opts = opts || {};
+    var page = opts.page || 'page';
+    var cur = { view: null, firm: null };
+    var fromCache = false;
+
+    function placeKey() {
+      return 'refnav.place.' + page + '.' + ((opts.user && opts.user.id) || 'anon');
+    }
+    function readPlace() {
+      try { return JSON.parse(window.sessionStorage.getItem(placeKey()) || 'null'); }
+      catch (e) { return null; }
+    }
+    function writePlace(o) {
+      try { window.sessionStorage.setItem(placeKey(), JSON.stringify(o)); }
+      catch (e) { /* private mode throws: a forgotten place beats a dead page */ }
+    }
+    function scrollNow() {
+      try { return window.scrollY || document.documentElement.scrollTop || 0; }
+      catch (e) { return 0; }
+    }
+    function keep() {
+      if (!cur.view) return;
+      var o = { view: cur.view, firm: cur.firm, y: scrollNow() };
+      // Losing a typed search is the part that stings most, so the page is
+      // given somewhere to put it. Anything it cannot supply is simply absent.
+      try { if (opts.extra) o.extra = opts.extra(); } catch (e) { /* never fatal */ }
+      writePlace(o);
+    }
+
+    function hashFor(view, firm) {
+      return '#' + encodeURIComponent(view) + (firm ? ':' + encodeURIComponent(firm) : '');
+    }
+    function stateFor(view, firm) {
+      return { refnav: { page: page, view: view, firm: firm || null } };
+    }
+    function write(view, firm, push) {
+      var url = String(window.location.pathname || '') +
+                String(window.location.search || '') + hashFor(view, firm);
+      try {
+        if (push) window.history.pushState(stateFor(view, firm), '', url);
+        else window.history.replaceState(stateFor(view, firm), '', url);
+      } catch (e) {
+        // A page opened from a file, or a browser refusing history: the
+        // screen must still change. Back is the thing lost, not the ERP.
+        try { window.location.hash = hashFor(view, firm); } catch (e2) { /* nothing left to try */ }
+      }
+    }
+    function apply(view, firm) {
+      cur = { view: view, firm: firm || cur.firm || null };
+      if (opts.apply) opts.apply(cur.view, cur.firm);
+      keep();
+    }
+
+    function start(view, firm) { write(view, firm, false); apply(view, firm); }
+    function go(view, firm) {
+      // The same screen again is not a history entry. Tapping Reports twice
+      // should not cost two presses of Back to undo.
+      if (view === cur.view && (firm || null) === (cur.firm || null)) { apply(view, firm); return; }
+      write(view, firm, true);
+      apply(view, firm);
+    }
+    function sameFirm(firm) { cur.firm = firm || null; write(cur.view, cur.firm, false); keep(); }
+
+    window.addEventListener('popstate', function (e) {
+      if (opts.closeTop && opts.closeTop()) { write(cur.view, cur.firm, true); return; }
+      var st = e && e.state && e.state.refnav;
+      var want = st ? { view: st.view, firm: st.firm } : fromHash();
+      if (!want || !want.view) want = { view: opts.defaultView || cur.view, firm: cur.firm };
+      if (!want.view) return;
+      apply(want.view, want.firm);   // NEVER pushes: that is the loop that traps him
+    });
+
+    /* RESTORED FROM THE BROWSER'S OWN CACHE: NOTHING RELOADED, so the screen
+       is already right. Redrawing it is a visible flash and a wasted round
+       trip, and the page is told not to bother. */
+    window.addEventListener('pageshow', function (e) {
+      if (e && e.persisted) { fromCache = true; if (opts.onCached) opts.onCached(); }
+    });
+    /* Where he had scrolled to, written at most four times a second. A
+       phone fires scroll events by the hundred and sessionStorage is
+       synchronous. */
+    var keepTimer = null;
+    window.addEventListener('scroll', function () {
+      if (keepTimer) return;
+      keepTimer = window.setTimeout(function () { keepTimer = null; keep(); }, 250);
+    }, true);
+
+    return {
+      start: start, go: go, sameFirm: sameFirm, keep: keep,
+      place: readPlace,
+      current: function () { return { view: cur.view, firm: cur.firm }; },
+      wasCached: function () { return fromCache; },
+      restoreScroll: function (y) {
+        if (!y) return;
+        try { window.scrollTo(0, y); } catch (e) { /* nothing to do */ }
+      }
+    };
+  }
+
   /* Which firm he was last in. busy.html asks before it decides what to
      open, so the menu and the screen agree: a menu folded out on RS above a
      page of REF's figures would be worse than either default. */
   function lastSection(user) { return remembered(user); }
 
-  window.REFNav = { MENU: MENU, mount: mount, fromHash: fromHash, lastSection: lastSection };
+  window.REFNav = { MENU: MENU, mount: mount, fromHash: fromHash, lastSection: lastSection,
+                    router: router, narrow: narrow };
 })();
