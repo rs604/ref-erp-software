@@ -2300,6 +2300,253 @@ async function openBusy(server, browser, user) {
     await page.close();
   }
 
+  /* ---------- TWO ROWS WITH THE SAME NAME ----------
+     Asked for on 26 December: the first one blue, the duplicate red, and
+     when the duplicate is deleted in Busy the blue one goes back to black.
+
+     EVERY ROW BELOW IS INVENTED. The real list is live business data and
+     this repo is public, so the names, codes and HSNs here are made up --
+     shaped like the real cases (a missing HSN on the FIRST row, a name
+     that differs only by punctuation, a group of three) but belonging to
+     nobody. The live figures are in the report, queried from the table. */
+  {
+    const { page, errors } = await openBusy(server, browser, OWNER);
+    await page.waitForTimeout(1300);
+
+    /* Keyed on the company it is asked for, so the test can prove REF and
+       RS are never pooled -- which the shared fixture cannot show, because
+       it answers the same list whoever asks. */
+    const DUPES = {
+      REF: [
+        // A group of THREE: differing by a hyphen, by case and by spacing.
+        { item_code: '1201', item: 'TEST BEND', hsn: '84314390', unit: 'Pcs',
+          unit_in_busy: 'Pcs', alt_unit: null, alt_unit_in_busy: null,
+          tax_category: 'GST 18%', gst_rate: 18, busy_group: 'TEST', fy: '2021-22' },
+        { item_code: '1207', item: 'TEST-BEND', hsn: '84314390', unit: 'Pcs',
+          unit_in_busy: 'Pcs', alt_unit: null, alt_unit_in_busy: null,
+          tax_category: 'GST 18%', gst_rate: 18, busy_group: 'TEST', fy: '2024-25' },
+        { item_code: '1211', item: 'test  bend', hsn: '84314390', unit: 'Pcs',
+          unit_in_busy: 'Pcs', alt_unit: null, alt_unit_in_busy: null,
+          tax_category: 'GST 18%', gst_rate: 18, busy_group: 'TEST', fy: '2026-27' },
+        // THE CASE THAT MATTERS: the FIRST row has no HSN and the second has one.
+        { item_code: '1202', item: 'TEST WIDGET', hsn: null, unit: 'Pcs',
+          unit_in_busy: 'Pcs', alt_unit: null, alt_unit_in_busy: null,
+          tax_category: 'GST 18%', gst_rate: 18, busy_group: 'TEST', fy: '2021-22' },
+        { item_code: '1209', item: 'TEST & WIDGET', hsn: '73089090', unit: 'Set',
+          unit_in_busy: 'SET', alt_unit: null, alt_unit_in_busy: null,
+          tax_category: 'GST 18%', gst_rate: 18, busy_group: 'TEST', fy: '2026-27' },
+        /* A pair where sorting the code as TEXT gets it the wrong way
+           round: "1000" sorts before "900" as text and after it as a
+           number. Today's codes are all four digits, so only this guards
+           the rule when a shorter one arrives. */
+        { item_code: '900', item: 'TEST STRAP', hsn: '4010', unit: 'Pcs',
+          unit_in_busy: 'Pcs', alt_unit: null, alt_unit_in_busy: null,
+          tax_category: 'GST 18%', gst_rate: 18, busy_group: 'TEST', fy: '2021-22' },
+        { item_code: '1000', item: 'TEST-STRAP', hsn: '401011', unit: 'Pcs',
+          unit_in_busy: 'Pcs', alt_unit: null, alt_unit_in_busy: null,
+          tax_category: 'GST 18%', gst_rate: 18, busy_group: 'TEST', fy: '2026-27' },
+        // No duplicate at all: this one must stay ordinary black.
+        { item_code: '1300', item: 'TEST SINGLETON', hsn: '84281020', unit: 'Pcs',
+          unit_in_busy: 'Pcs', alt_unit: null, alt_unit_in_busy: null,
+          tax_category: 'GST 18%', gst_rate: 18, busy_group: 'TEST', fy: '2026-27' },
+      ],
+      /* THE SAME NAMES AS REF'S, on purpose. If the two firms were ever
+         pooled these would colour; separately, not one of them is a
+         duplicate of anything. */
+      RS: [
+        { item_code: '2201', item: 'TEST BEND', hsn: '84314390', unit: 'Pcs',
+          unit_in_busy: 'Pcs', alt_unit: null, alt_unit_in_busy: null,
+          tax_category: 'GST 18%', gst_rate: 18, busy_group: 'TEST', fy: '2026-27' },
+        { item_code: '2202', item: 'TEST WIDGET', hsn: '73089090', unit: 'Pcs',
+          unit_in_busy: 'Pcs', alt_unit: null, alt_unit_in_busy: null,
+          tax_category: 'GST 18%', gst_rate: 18, busy_group: 'TEST', fy: '2026-27' },
+      ],
+    };
+    await page.evaluate(d => {
+      window.__DUPES__ = d;
+      window.__TEST_DATA__['rpc:busy_items_list'] =
+        a => (window.__DUPES__[(a && a.p_company) || 'REF'] || []);
+    }, DUPES);
+
+    await H.go(page, 'items', 'REF');
+    await page.waitForTimeout(1100);
+
+    const read = () => page.evaluate(() => {
+      const rows = [...document.querySelectorAll('#imRows tr')].map(tr => {
+        const name = tr.querySelector('td.l span');
+        const pill = tr.querySelector('td.l .pill-blue, td.l .pill-danger');
+        const warn = tr.querySelector('td.l .pill-amber');
+        return {
+          text: (name ? name.textContent : tr.textContent).trim(),
+          cls: name ? name.className : '',
+          colour: name ? getComputedStyle(name).color : '',
+          word: pill ? pill.textContent.trim() : null,
+          warn: warn ? warn.textContent.trim() : null,
+          link: !!tr.querySelector('[data-twin]'),
+          code: (tr.querySelector('[data-twin]') || {}).dataset
+                  ? tr.querySelector('[data-twin]').dataset.twin : null,
+        };
+      });
+      return {
+        rows,
+        chips: [...document.querySelectorAll('#imChips .chip')].map(c =>
+          c.textContent.replace(/\s+/g, ' ').trim()),
+        chipTip: ([...document.querySelectorAll('#imChips .chip')]
+          .find(c => /same name/i.test(c.textContent)) || {}).title || '',
+      };
+    });
+
+    const at = await read();
+    const row = t => at.rows.find(r => r.text === t);
+    const BLUE = 'rgb(26, 95, 180)', RED = 'rgb(161, 61, 51)', BLACK = 'rgb(26, 34, 41)';
+
+    record('a name on two item codes: the LOWER code is blue',
+      row('TEST WIDGET').cls === 'dup-first' && row('TEST WIDGET').colour === BLUE,
+      `${row('TEST WIDGET').cls} · ${row('TEST WIDGET').colour}`);
+    record('and the other row of that name is red',
+      row('TEST & WIDGET').cls === 'dup-other' && row('TEST & WIDGET').colour === RED,
+      `${row('TEST & WIDGET').cls} · ${row('TEST & WIDGET').colour}`);
+    record('a name with only one row is ordinary black — not blue',
+      row('TEST SINGLETON').cls === '' && row('TEST SINGLETON').colour === BLACK &&
+      row('TEST SINGLETON').word === null,
+      `${row('TEST SINGLETON').colour} · word ${row('TEST SINGLETON').word}`);
+    record('the comparison is on the CLEANED name, so a hyphen, case or double space is not a difference',
+      row('TEST-BEND').cls === 'dup-other' && row('test  bend').cls === 'dup-other' &&
+      row('TEST BEND').cls === 'dup-first',
+      `TEST BEND ${row('TEST BEND').cls} · TEST-BEND ${row('TEST-BEND').cls} · test  bend ${row('test  bend').cls}`);
+    record('a group of THREE colours all three — nothing assumes a pair',
+      row('TEST BEND').word === 'first · 1 of 3' && row('TEST-BEND').word === 'duplicate · 2 of 3' &&
+      row('test  bend').word === 'duplicate · 3 of 3',
+      [row('TEST BEND').word, row('TEST-BEND').word, row('test  bend').word].join(' | '));
+    record('the lower code wins as a NUMBER, not as text — 900 before 1000',
+      row('TEST STRAP').cls === 'dup-first' && row('TEST-STRAP').cls === 'dup-other',
+      `900 ${row('TEST STRAP').cls} · 1000 ${row('TEST-STRAP').cls}`);
+    record('every coloured row carries a WORD as well, so colour is never the only signal',
+      at.rows.filter(r => r.cls).every(r => /^(first|duplicate) · \d+ of \d+$/.test(r.word || '')),
+      at.rows.filter(r => r.cls).map(r => r.word).join(' | '));
+    record('and a link to its twin, on the blue row AND on the red one',
+      at.rows.filter(r => r.cls).every(r => r.link) &&
+      at.rows.filter(r => !r.cls).every(r => !r.link),
+      `${at.rows.filter(r => r.link).length} links on ${at.rows.filter(r => r.cls).length} coloured rows`);
+    /* The case where following the colour costs him the most: the BLUE row
+       has no HSN and the red one does. In words on the row, not a tooltip:
+       a tooltip does not exist on a phone and does not survive a print. */
+    record('a row whose twin has an HSN it lacks says so IN WORDS on the row',
+      /code 1209 has HSN 73089090/.test(row('TEST WIDGET').warn || ''),
+      row('TEST WIDGET').warn);
+    record('the chip counts the GROUPS and says what the colours mean',
+      at.chips.some(c => /same name twice 3/i.test(c)) &&
+      /not wrong/i.test(at.chipTip) && /better HSN/i.test(at.chipTip),
+      JSON.stringify(at.chips) + ' · ' + at.chipTip.slice(0, 80));
+
+    // The chip filters to them, and to nothing else.
+    await page.evaluate(() => document.querySelector('[data-imf="dup"]').click());
+    await page.waitForTimeout(400);
+    const filtered = await read();
+    record('the chip filters to the duplicates and leaves the rest out',
+      filtered.rows.length === 7 && filtered.rows.every(r => r.cls),
+      `${filtered.rows.length} rows, ${filtered.rows.filter(r => r.cls).length} coloured`);
+    await page.evaluate(() => document.querySelector('[data-imf=""]').click());
+    await page.waitForTimeout(300);
+
+    /* THE PANEL: every row of the group, side by side. */
+    await page.evaluate(() => {
+      const b = [...document.querySelectorAll('#imRows [data-twin]')]
+        .find(x => x.dataset.twin === '1202');
+      if (b) b.click();
+    });
+    await page.waitForTimeout(350);
+    const twin = await page.evaluate(() => ({
+      open: document.getElementById('twinPanel').style.display !== 'none',
+      head: [...document.querySelectorAll('#twinPanel thead th')].map(t => t.textContent.trim()),
+      rows: [...document.querySelectorAll('#twinRows tr')].map(tr =>
+        [...tr.children].map(td => td.textContent.trim())),
+      note: document.getElementById('twinNote').textContent.replace(/\s+/g, ' ').trim(),
+      entries: window.history.length,
+    }));
+    record('the link opens a panel showing each row\'s code, name, HSN, unit and year',
+      twin.open && twin.head.join('|') === 'Which|Code|Name in Busy|HSN|Unit|Year' &&
+      twin.rows.length === 2 &&
+      twin.rows[0][1] === '1202' && twin.rows[0][3] === 'no HSN' &&
+      twin.rows[1][1] === '1209' && twin.rows[1][3] === '73089090' &&
+      twin.rows[1][4] === 'Set' && twin.rows[1][5] === '2026-27',
+      JSON.stringify(twin.rows));
+    record('and it warns that red means SECOND, not wrong, before he deletes anything',
+      /not the wrong one/i.test(twin.note) && /HSN/.test(twin.note), twin.note.slice(0, 120));
+
+    /* A TABLE IS NOT A TABLE ON A PHONE. Five columns across 390px pushed
+       Unit and Year off the right edge -- two of the five facts the panel
+       exists to show. A screenshot caught that; this keeps it caught. */
+    await page.setViewportSize({ width: 390, height: 820 });
+    await page.waitForTimeout(500);
+    const narrow = await page.evaluate(() => {
+      const card = document.querySelector('#twinCards .rc');
+      const seen = [...document.querySelectorAll('#twinCards .rc-k')].map(k => k.textContent.trim());
+      const over = [...document.querySelectorAll('#twinCards .rc')]
+        .filter(c => c.getBoundingClientRect().right > window.innerWidth + 1).length;
+      return {
+        tableShown: getComputedStyle(document.querySelector('.tw-wide')).display !== 'none',
+        cards: document.querySelectorAll('#twinCards .rc').length,
+        labels: [...new Set(seen)],
+        over,
+        text: card ? card.textContent.replace(/\s+/g, ' ').trim() : '',
+      };
+    });
+    record('on a phone the panel is cards, not a table, and every column is still readable',
+      !narrow.tableShown && narrow.cards === 2 && narrow.over === 0 &&
+      ['Which', 'Item code', 'HSN', 'Unit', 'Last seen'].every(l => narrow.labels.includes(l)),
+      `table ${narrow.tableShown ? 'STILL SHOWN' : 'hidden'} · ${narrow.cards} cards · ` +
+      `${narrow.over} running off the edge · ` + narrow.labels.join(', '));
+    await page.setViewportSize({ width: 1360, height: 800 });
+    await page.waitForTimeout(400);
+
+    /* It is a PANEL, not a screen: opening it pushes no history entry, and
+       Back closes it rather than changing the screen (Part A's rule). */
+    await page.goBack({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(600);
+    const afterBack = await page.evaluate(() => ({
+      open: document.getElementById('twinPanel').style.display !== 'none',
+      title: document.getElementById('pageTitle').textContent.trim(),
+    }));
+    record('the panel pushes no history entry, and Back closes it instead of changing the screen',
+      !afterBack.open && afterBack.title === 'Items',
+      `panel ${afterBack.open ? 'STILL OPEN' : 'closed'} · screen "${afterBack.title}"`);
+
+    /* HIS THIRD RULE, AND THE WHOLE POINT. Delete the duplicate in Busy;
+       the next upload brings one row where there were two; the blue row
+       goes back to ordinary black with nothing left behind to clean up. */
+    await page.evaluate(() => {
+      window.__DUPES__.REF = window.__DUPES__.REF.filter(r => r.item_code !== '1209');
+    });
+    await H.go(page, 'price', 'REF');
+    await page.waitForTimeout(400);
+    await H.go(page, 'items', 'REF');
+    await page.waitForTimeout(1000);
+    const after = await read();
+    const w = after.rows.find(r => r.text === 'TEST WIDGET');
+    record('REMOVE THE RED ROW AND THE BLUE ROW GOES BLACK — nothing was stored to clean up',
+      w && w.cls === '' && w.colour === BLACK && w.word === null && w.warn === null && !w.link,
+      `${w ? w.colour : 'row missing'} · class "${w ? w.cls : ''}" · word ${w ? w.word : ''}`);
+    record('and the chip drops to the groups that are left',
+      after.chips.some(c => /same name twice 2/i.test(c)),
+      JSON.stringify(after.chips));
+
+    /* THE TWO FIRMS ARE NEVER POOLED. RS carries the same two names and
+       neither is a duplicate of anything, because REF's rows are not RS's. */
+    await H.go(page, 'items', 'RS');
+    await page.waitForTimeout(1000);
+    const rs = await read();
+    record('REF and RS are compared separately — RS has the same names and no duplicates',
+      rs.rows.length === 2 && rs.rows.every(r => r.cls === '' && r.word === null) &&
+      !rs.chips.some(c => /same name/i.test(c)),
+      `${rs.rows.length} rows · chips ` + JSON.stringify(rs.chips));
+    record('a firm with no duplicates shows no chip at all, rather than one reading zero',
+      !rs.chips.some(c => /same name/i.test(c)), JSON.stringify(rs.chips));
+
+    record('none of it threw', errors.length === 0, errors.join(' | '));
+    await page.close();
+  }
+
   /* ---------- AND ON THE CUSTOMER LIST, WHICH IS WHERE HE ASKED ---------- */
   {
     const { page } = await openBusy(server, browser, OWNER);

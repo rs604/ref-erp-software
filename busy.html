@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache" />
 <meta http-equiv="Expires" content="0" />
 <title>REF ERP — Busy Data</title>
-<script>window.__BUILD_VERSION__ = '1798142924';</script>
+<script>window.__BUILD_VERSION__ = '1798270408';</script>
 <script>
 (function () {
   function checkVersion() {
@@ -27,8 +27,8 @@
   window.addEventListener('online', checkVersion);
 })();
 </script>
-<link rel="stylesheet" href="theme.css?v=1798142924">
-<link rel="stylesheet" href="ui.css?v=1798142924">
+<link rel="stylesheet" href="theme.css?v=1798270408">
+<link rel="stylesheet" href="ui.css?v=1798270408">
 <style>
   @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
   * { box-sizing:border-box; }
@@ -146,6 +146,35 @@
   .pill-grey  { background:var(--slate-bg); color:var(--slate); }
   /* A slab that no longer exists is money, not decoration. */
   .pill-danger { background:var(--danger-bg); color:var(--danger); border-color:#efd2cf; }
+  /* TWO ROWS WITH THE SAME NAME. Blue on the first by item code, red on
+     the rest. The colour is never the only signal: every one of these
+     rows also carries the word "first" or "duplicate" beside it, because
+     some people cannot tell red from blue and a printed list has no
+     colour at all. */
+  .dup-first { color:var(--dup-first); font-weight:600; }
+  .dup-other { color:var(--danger);    font-weight:600; }
+  .pill-blue { background:var(--dup-first-bg); color:var(--dup-first); border-color:#c6d9ef; }
+  .twinlink { border:0; background:none; padding:0 0 0 6px; cursor:pointer;
+              font:inherit; font-size:12px; color:var(--steel);
+              text-decoration:underline; min-height:0; }
+  .twinlink:hover { color:var(--ink); }
+  .tw-table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  .tw-table th, .tw-table td { padding:7px 10px; border-bottom:1px solid #eef1f4;
+                               text-align:left; vertical-align:top; }
+  .tw-table th { font-size:12px; text-transform:uppercase; letter-spacing:.5px;
+                 color:var(--muted); font-weight:600; }
+  .tw-note { font-size:12.5px; color:var(--muted); padding:10px 14px 14px; }
+  /* A TABLE IS NOT A TABLE ON A PHONE -- docs/32. Five columns across
+     390px pushed Unit and Year off the right edge, which is two of the
+     five facts the panel exists to show. A screenshot caught it; the
+     assertions had not. Below the breakpoint each row becomes a card. */
+  .tw-wide { overflow:auto; max-height:70vh; }
+  .tw-cards { display:none; flex-direction:column; gap:8px; padding:12px 14px 0;
+              overflow-y:auto; max-height:70vh; }
+  @media (max-width:880px) {
+    .tw-wide  { display:none; }
+    .tw-cards { display:flex; }
+  }
   /* A word with something more behind it says so, rather than hoping
      somebody hovers a plain word on the off chance. */
   .has-tip { border-bottom:1px dotted var(--muted); cursor:help; }
@@ -1293,6 +1322,32 @@ upload_token = (shown on the download screen)</pre>
 
 <!-- The ERP's own shortcut list. It replaced an alert(), which is drawn by
      the browser and looks like nothing else here. -->
+<!-- THE SAME NAME, TWICE. Opened from a coloured row, in BOTH directions:
+     the blue row links to the red one and the red row links back. A link on
+     the red row alone would mean that finding the duplicate from the
+     original is the one thing he cannot do.
+
+     It is a PANEL, not a screen: opening it pushes no history entry, and on
+     a phone the back button closes it rather than changing the screen --
+     the rule settled in Part A. It shows every row in the group, not two,
+     because nothing in the code may assume a pair. -->
+<div id="twinPanel" class="sc-back" style="display:none">
+  <div class="sc-card" role="dialog" aria-modal="true" aria-label="The same name, more than once"
+       style="max-width:760px">
+    <div class="sc-head">
+      <span id="twinTitle">The same name, more than once</span>
+      <button type="button" id="twinClose" class="sc-x" aria-label="Close">&times;</button>
+    </div>
+    <div class="tw-wide"><table class="tw-table">
+      <thead><tr><th>Which</th><th>Code</th><th>Name in Busy</th>
+                 <th>HSN</th><th>Unit</th><th>Year</th></tr></thead>
+      <tbody id="twinRows"></tbody>
+    </table></div>
+    <div class="tw-cards" id="twinCards"></div>
+    <div class="tw-note" id="twinNote"></div>
+  </div>
+</div>
+
 <div id="shortcutPanel" class="sc-back" style="display:none">
   <div class="sc-card" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
     <div class="sc-head">
@@ -3591,6 +3646,112 @@ upload_token = (shown on the download screen)</pre>
       });
   }
 
+  /* =====================================================================
+     TWO ROWS WITH THE SAME NAME
+
+     Asked for on 26 December: the first one blue, the duplicate red, and
+     when the duplicate is deleted in Busy the blue one goes back to
+     ordinary black because there is no duplicate any more.
+
+     THAT THIRD RULE IS WHY NONE OF THIS IS STORED. The grouping is worked
+     out from the rows every single time the screen is drawn -- never
+     written on a row, never set by a migration. So when he deletes the
+     duplicate in Busy and the next upload brings one row where there were
+     two, the group simply is not there any longer, the blue row has
+     nothing to pair with, and it is black again. There is no flag left
+     behind to clean up and nothing to remember.
+
+     WHICH ONE IS FIRST: the LOWER ITEM CODE. Busy carries no created-on
+     date for an item, so first has to be derived from something that
+     never moves. In ten of the eleven pairs the lower code also carries
+     the earlier year; in the eleventh both rows are 2026-27 and only the
+     code can break the tie. fy would tie there, and a re-upload moves it.
+
+     *** RED MEANS SECOND. RED DOES NOT MEAN WRONG. *** In eight of the
+     eleven pairs the red row is the BETTER record -- four where the blue
+     row has no HSN at all and the red one does. That is why every
+     coloured row carries a link to its twin and why a row missing an HSN
+     its twin has says so in words: following the colour alone would have
+     him delete the better row. See docs/46. */
+
+  /* The same cleaning the database does in busy_normalise(): upper case,
+     every run of anything but a letter, a digit or a dot becomes one
+     space. Deliberately NOT trimmed, because busy_normalise does not trim
+     either, and two answers to the same question are worse than one
+     imperfect answer. So "V-BELT" and "V BELT" are one name, and
+     "NUT BOLTS" and "NUT & BOLTS" are one name. */
+  function imKey(t) {
+    return String(t === null || t === undefined ? '' : t).toUpperCase()
+      .replace(/[^A-Z0-9.]+/g, ' ').replace(/\s+/g, ' ');
+  }
+  /* Item codes are four digits today, but a shorter or a lettered one
+     would sort "999" after "1000" as text, and the lower code is the
+     whole rule. Numbers compare as numbers when both are numbers. */
+  function imByCode(a, b) {
+    var x = String(a.item_code || ''), y = String(b.item_code || '');
+    if (/^[0-9]+$/.test(x) && /^[0-9]+$/.test(y)) return Number(x) - Number(y);
+    return x < y ? -1 : (x > y ? 1 : 0);
+  }
+  /* REBUILT FROM SCRATCH EVERY DRAW. item_code -> where this row sits in
+     its group. REF and RS are never pooled: imRows holds one firm, which
+     is the same rule everything else in Busy follows. */
+  var imDups = {}, imDupGroups = 0;
+  function imBuildDups() {
+    imDups = {}; imDupGroups = 0;
+    var by = {};
+    imRows.forEach(function (r) {
+      var k = imKey(r.item);
+      (by[k] = by[k] || []).push(r);
+    });
+    Object.keys(by).forEach(function (k) {
+      var g = by[k];
+      if (g.length < 2) return;           // one row of a name is not a duplicate
+      g = g.slice().sort(imByCode);
+      imDupGroups++;
+      g.forEach(function (r, i) {
+        imDups[r.item_code] = { rank: i + 1, n: g.length, group: g };
+      });
+    });
+  }
+  function imDupOf(r) { return imDups[r.item_code] || null; }
+  function imIsDup(r) { return !!imDups[r.item_code]; }
+
+  /* The twin that has an HSN this row has not. Four of the eleven pairs,
+     and the case where following the colour costs him the most. */
+  function imTwinWithHsn(r) {
+    var d = imDupOf(r);
+    if (!d || !imNoHsn(r)) return null;
+    for (var i = 0; i < d.group.length; i++) {
+      if (d.group[i] !== r && !imNoHsn(d.group[i])) return d.group[i];
+    }
+    return null;
+  }
+
+  /* The word beside the colour, so the colour is never the only signal. */
+  function imDupPill(r) {
+    var d = imDupOf(r);
+    if (!d) return '';
+    var first = d.rank === 1;
+    return ' <span class="pill ' + (first ? 'pill-blue' : 'pill-danger') + '" title="' +
+      (first ? 'The first row of this name, by item code. Another row carries the same name.'
+             : 'The same name as an earlier item code. Second, not wrong — check both before deleting either.') +
+      '">' + (first ? 'first' : 'duplicate') + ' · ' + d.rank + ' of ' + d.n + '</span>' +
+      '<button type="button" class="twinlink" data-twin="' + esc(r.item_code) +
+      '" title="Show every row with this name, side by side">compare</button>';
+  }
+  function imDupClass(r) {
+    var d = imDupOf(r);
+    return d ? (d.rank === 1 ? 'dup-first' : 'dup-other') : '';
+  }
+  /* In words, on the row. Not in a tooltip: a tooltip does not exist on a
+     phone and does not survive a screenshot. */
+  function imHsnWarn(r) {
+    var t = imTwinWithHsn(r);
+    return t ? ' <span class="pill pill-amber" title="Deleting this row would not lose the HSN; ' +
+      'deleting the other one would">code ' + esc(t.item_code) + ' has HSN ' + esc(t.hsn) +
+      '</span>' : '';
+  }
+
   function imNoHsn(r)   { return !btrim(r.hsn || ''); }
   function imDeadSlab(r) { return r.gst_rate !== null && DEAD_SLABS[Number(r.gst_rate)]; }
 
@@ -3610,12 +3771,17 @@ upload_token = (shown on the download screen)</pre>
     }
     if (imFilter === 'nohsn') list = list.filter(imNoHsn);
     if (imFilter === 'slab')  list = list.filter(imDeadSlab);
+    if (imFilter === 'dup')   list = list.filter(imIsDup);
     return list;
   }
 
   function drawItemMaster() {
+    // FIRST, and every single time: the grouping is never stored, so it is
+    // worked out again here from whatever rows are in hand.
+    imBuildDups();
     var all = imRows, list = imMatches();
     var noHsn = all.filter(imNoHsn).length, dead = all.filter(imDeadSlab).length;
+    var dupRows = all.filter(imIsDup).length;
 
     $('imChips').innerHTML =
       '<button type="button" class="chip' + (imFilter === null ? ' on' : '') +
@@ -3624,7 +3790,14 @@ upload_token = (shown on the download screen)</pre>
         '" data-imf="nohsn">No HSN <strong>' + noHsn + '</strong></button>' : '') +
       (dead ? '<button type="button" class="chip' + (imFilter === 'slab' ? ' on' : '') +
         '" data-imf="slab">A slab that no longer exists <strong>' + dead +
-        '</strong></button>' : '');
+        '</strong></button>' : '') +
+      /* A zero chip is left out rather than shown reading nothing: RS has
+         no duplicate names at all and a chip saying 0 is noise. */
+      (imDupGroups ? '<button type="button" class="chip' + (imFilter === 'dup' ? ' on' : '') +
+        '" data-imf="dup" title="The same name on more than one item code. The first by code is ' +
+        'blue, the rest are red. Red means second, NOT wrong — often the later row is the one ' +
+        'with the better HSN, so compare them before deleting either.">' +
+        'The same name twice <strong>' + imDupGroups + '</strong></button>' : '');
 
     var pages = Math.max(1, Math.ceil(list.length / IM_PAGE));
     if (imPage > pages) imPage = pages;
@@ -3632,13 +3805,15 @@ upload_token = (shown on the download screen)</pre>
 
     $('imCount').textContent = list.length + ' of ' + all.length + ' items — ' +
       FIRM_NAME[firm] + (noHsn ? ' · ' + noHsn + ' with no HSN' : '') +
-      (dead ? ' · ' + dead + ' on a slab that no longer exists' : '');
+      (dead ? ' · ' + dead + ' on a slab that no longer exists' : '') +
+      (imDupGroups ? ' · ' + imDupGroups + ' names used twice, over ' + dupRows + ' rows' : '');
 
     var q = btrim($('imSearch').value);
     $('imRows').innerHTML = slice.length ? slice.map(function (r, i) {
       return '<tr>' +
         '<td>' + (from + i + 1) + '</td>' +
-        '<td class="l">' + REFUI.light(r.item, q) + '</td>' +
+        '<td class="l"><span class="' + imDupClass(r) + '">' + REFUI.light(r.item, q) +
+          '</span>' + imDupPill(r) + imHsnWarn(r) + '</td>' +
         '<td>' + (imNoHsn(r)
             ? '<span class="pill pill-amber" title="A bill cannot be raised without an HSN">no HSN</span>'
             : REFUI.light(r.hsn, q)) + '</td>' +
@@ -3651,7 +3826,8 @@ upload_token = (shown on the download screen)</pre>
 
     $('imCards').innerHTML = slice.length ? slice.map(function (r) {
       return '<div class="rc flat">' +
-        '<div class="rc-top"><div class="rc-party">' + REFUI.light(r.item, q) + '</div>' +
+        '<div class="rc-top"><div class="rc-party"><span class="' + imDupClass(r) + '">' +
+          REFUI.light(r.item, q) + '</span>' + imDupPill(r) + imHsnWarn(r) + '</div>' +
         '<div class="rc-date">' + esc(r.fy || '') + '</div></div>' +
         '<div class="rc-pair"><div class="rc-k">HSN</div><div class="rc-v r">' +
           (imNoHsn(r) ? '<span class="pill pill-amber">no HSN</span>' : REFUI.light(r.hsn, q)) +
@@ -5172,6 +5348,81 @@ upload_token = (shown on the download screen)</pre>
     drawItemMaster();
   });
 
+  /* ---- THE SAME NAME, SIDE BY SIDE ----
+     Bound to the table and to the phone cards, not to each link, so a row
+     drawn later needs no wiring of its own. Both directions: the link is
+     on every row of the group, blue and red alike. */
+  ['imRows', 'imCards'].forEach(function (id) {
+    $(id).addEventListener('click', function (e) {
+      var b = e.target.closest('[data-twin]');
+      if (b) openTwin(b.dataset.twin);
+    });
+  });
+  $('twinClose').addEventListener('click', closeTwin);
+  $('twinPanel').addEventListener('click', function (e) {
+    if (e.target === $('twinPanel')) closeTwin();   // a tap outside the card
+  });
+
+  function twinOpen() { return $('twinPanel').style.display !== 'none'; }
+  function closeTwin() { $('twinPanel').style.display = 'none'; }
+
+  /* Every row of the group, never just two -- no group holds three today
+     and the code must not be the reason one cannot. Code, the full name as
+     Busy wrote it, HSN, unit and the latest year it was seen, side by
+     side, so the difference is read rather than remembered between two
+     screens. This is the part that stops the colour deciding for him. */
+  function openTwin(code) {
+    var d = imDups[code];
+    if (!d) return;
+    var missing = 0;
+    $('twinTitle').textContent = 'The same name on ' + d.n + ' item codes';
+    $('twinRows').innerHTML = d.group.map(function (r, i) {
+      if (imNoHsn(r)) missing++;
+      var first = (i === 0);
+      return '<tr>' +
+        '<td><span class="pill ' + (first ? 'pill-blue' : 'pill-danger') + '">' +
+          (first ? 'first' : 'duplicate') + ' · ' + (i + 1) + ' of ' + d.n + '</span></td>' +
+        '<td><strong class="' + (first ? 'dup-first' : 'dup-other') + '">' +
+          esc(r.item_code) + '</strong></td>' +
+        '<td>' + esc(r.item) + '</td>' +
+        '<td>' + (imNoHsn(r) ? '<span class="pill pill-amber">no HSN</span>' : esc(r.hsn)) + '</td>' +
+        '<td>' + esc(r.unit || '') + '</td>' +
+        '<td>' + esc(r.fy || '') + '</td></tr>';
+    }).join('');
+
+    $('twinCards').innerHTML = d.group.map(function (r, i) {
+      var first = (i === 0);
+      return '<div class="rc flat">' +
+        '<div class="rc-top"><div class="rc-party"><span class="' +
+          (first ? 'dup-first' : 'dup-other') + '">' + esc(r.item) + '</span></div>' +
+        '<div class="rc-date">' + esc(r.fy || '') + '</div></div>' +
+        '<div class="rc-pair"><div class="rc-k">Which</div><div class="rc-v r">' +
+          '<span class="pill ' + (first ? 'pill-blue' : 'pill-danger') + '">' +
+          (first ? 'first' : 'duplicate') + ' · ' + (i + 1) + ' of ' + d.n + '</span></div></div>' +
+        '<div class="rc-pair"><div class="rc-k">Item code</div><div class="rc-v r"><strong>' +
+          esc(r.item_code) + '</strong></div></div>' +
+        '<div class="rc-pair"><div class="rc-k">HSN</div><div class="rc-v r">' +
+          (imNoHsn(r) ? '<span class="pill pill-amber">no HSN</span>' : esc(r.hsn)) + '</div></div>' +
+        '<div class="rc-pair"><div class="rc-k">Unit</div><div class="rc-v r">' +
+          esc(r.unit || '') + '</div></div>' +
+        '<div class="rc-pair"><div class="rc-k">Last seen</div><div class="rc-v r">' +
+          esc(r.fy || '') + '</div></div>' +
+        '</div>';
+    }).join('');
+
+    /* The warning that matters more than the colours. */
+    $('twinNote').innerHTML = missing
+      ? '<strong>Read the HSN column before deleting anything.</strong> ' +
+        (missing === d.n
+          ? 'None of these rows has an HSN.'
+          : 'One of these rows has no HSN and another does — deleting the row with the HSN ' +
+            'would leave the blank one behind. Red marks the SECOND row of a name, not the wrong one.')
+      : 'Red marks the SECOND row of a name, not the wrong one. Compare the HSN, the unit and ' +
+        'the year before deciding which to keep in Busy.';
+    $('twinPanel').style.display = '';
+    $('twinClose').focus();
+  }
+
   /* ---- debtors and creditors ---- */
   $('balSearch').addEventListener('input', function () {
     balPage = 1; balNilPage = 1; drawBalances();
@@ -5330,6 +5581,7 @@ upload_token = (shown on the download screen)</pre>
      one list -- a second copy would drift the day a panel is added. */
   function closeTopPanel() {
     if (window.REFUI && REFUI.closeOpen()) return true;
+    if (twinOpen()) { closeTwin(); return true; }
     if (filtersOpen()) { openFilters(false); return true; }
     if (navIsOpen()) { setNavOpen(false); if ($('navOpenBtn')) $('navOpenBtn').focus(); return true; }
     if (shortcutPanelOpen()) { closeShortcutPanel(); return true; }

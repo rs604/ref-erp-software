@@ -47,6 +47,14 @@
   --slate: #5b6b7a;  --slate-bg: #eaedf0;
   --danger: #a13d33; --danger-bg: #fbeceb;
   --muted: #6b7684;
+  /* TWO ROWS WITH THE SAME NAME. The first one, by item code, is blue;
+     every other row of that name is red. Asked for on 26 December.
+     Named here rather than written into busy.html because a download has
+     to colour the same cells the same way in Excel and in a PDF, and two
+     copies of a colour drift. RED MARKS THE SECOND ROW, NOT THE WRONG
+     ONE -- see docs/46; in eight of the eleven pairs the red row is the
+     better record. */
+  --dup-first: #1a5fb4; --dup-first-bg: #e8f0fa;
 
   /* A long table, read for an hour. Rows alternate white and a very
      light blue, the heading is a darker version of the same blue, and
