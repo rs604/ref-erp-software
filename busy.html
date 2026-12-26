@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache" />
 <meta http-equiv="Expires" content="0" />
 <title>REF ERP — Busy Data</title>
-<script>window.__BUILD_VERSION__ = '1798270408';</script>
+<script>window.__BUILD_VERSION__ = '1798312609';</script>
 <script>
 (function () {
   function checkVersion() {
@@ -27,8 +27,8 @@
   window.addEventListener('online', checkVersion);
 })();
 </script>
-<link rel="stylesheet" href="theme.css?v=1798270408">
-<link rel="stylesheet" href="ui.css?v=1798270408">
+<link rel="stylesheet" href="theme.css?v=1798312609">
+<link rel="stylesheet" href="ui.css?v=1798312609">
 <style>
   @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
   * { box-sizing:border-box; }
@@ -193,7 +193,33 @@
      there so the main price-history list does not jump about while it
      loads; a four-row comparison just gets an empty strip under it. */
   .tbl-wrap.fit { min-height:0; }
-  .rowcount { font-size:12px; color:var(--muted); margin:0 2px 6px; }
+  .rowcount { font-size:12px; color:var(--muted); margin:0 2px 6px;
+              display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  /* THE SAME PLACE ON EVERY SCREEN, so he never hunts for it: at the end
+     of the line that says how many rows there are. PDF FIRST at a phone
+     width -- an .xlsx needs an app he may not have, a PDF just opens. */
+  .dl { margin-left:auto; display:flex; gap:8px; flex:0 0 auto; }
+  .dl .btn { min-height:34px; padding:5px 12px; font-size:12.5px; }
+  .dl-note { font-size:12px; color:var(--green); font-weight:600; align-self:center; }
+  /* ON A PHONE THEY SIT SIDE BY SIDE, NOT STACKED.
+
+     Stacked, they were two 46px rows, and phone.test.js caught what that
+     cost: on the ledger the first entry fell below the fold. One row of
+     two keeps the list where it was. PDF leads and is the solid one,
+     because on a phone a PDF just opens and an .xlsx needs an app he may
+     not have. */
+  @media (max-width:880px) {
+    .rowcount { align-items:center; }
+    /* flex-basis, not width:100%. width:100% plus the gap is wider than
+       the line, and the whole page then scrolled sideways -- which is
+       what phone.test.js says a Busy screen may never do. */
+    .dl { flex:1 1 100%; min-width:0; margin-left:0; flex-direction:row; flex-wrap:wrap; }
+    /* 44px, because that is the tap target this ERP holds itself to. */
+    .dl .btn { flex:1 1 0; min-width:0; min-height:44px; font-size:13.5px; padding:5px 8px; }
+    .dl .btn-pdf { font-weight:700; }
+    .dl .btn[data-fmt="xlsx"] { background:#fff; color:var(--steel); }
+    .dl-note { flex:0 0 100%; order:-1; }
+  }
 
   /* TWO SECTIONS, NOT ONE. The heading is what tells a reader that the list
      below it is a different kind of thing from the list above it, and that
@@ -662,7 +688,7 @@
           </div>
         </div>
 
-        <div class="rowcount"><span id="rowCount"></span><span id="copyNote" style="display:none; margin-left:10px; color:var(--green); font-weight:600;"></span></div>
+        <div class="rowcount"><span id="rowCount"></span><span id="copyNote" style="display:none; margin-left:10px; color:var(--green); font-weight:600;"></span><span class="dl" id="dl-search"></span></div>
         <div class="tbl-wrap">
           <table class="tbl">
             <thead><tr id="headRow"></tr></thead>
@@ -719,7 +745,7 @@
         </div>
         <div class="chips" id="imChips" style="margin-bottom:10px"></div>
         <div class="card">
-          <div class="rowcount" id="imCount"></div>
+          <div class="rowcount"><span id="imCount"></span><span class="dl" id="dl-items"></span></div>
           <div class="tbl-wrap fit">
             <table class="tbl">
               <thead><tr>
@@ -776,7 +802,7 @@
         <div id="balNote"></div>
         <div class="card" style="margin-top:14px">
           <div class="sect-h">Parties with a balance</div>
-          <div class="rowcount" id="balCount"></div>
+          <div class="rowcount"><span id="balCount"></span><span class="dl" id="dl-bal"></span></div>
           <div class="tbl-wrap">
             <table class="tbl">
               <thead><tr>
@@ -877,7 +903,7 @@
           <div id="lgSimilar"></div>
 
           <div class="card" style="margin-top:14px">
-            <div class="rowcount" id="lgCount"></div>
+            <div class="rowcount"><span id="lgCount"></span><span class="dl" id="dl-ledger"></span></div>
             <div class="tbl-wrap">
               <table class="tbl">
                 <thead><tr>
@@ -1095,6 +1121,7 @@
             Sometimes a genuine correction, sometimes not. Either way it is worth knowing about.
             These rows do not appear in price history, challans or reports.
           </div>
+          <div class="rowcount"><span id="delCount"></span><span class="dl" id="dl-deleted"></span></div>
           <div class="tbl-wrap" style="max-height:none">
             <table class="tbl">
               <thead><tr>
@@ -1361,6 +1388,7 @@ upload_token = (shown on the download screen)</pre>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="app-config.js"></script>
 <script src="nav.js"></script>
+<script src="export.js?v=1798312609"></script>
 <script src="ui.js"></script>
 <script>
 (function () {
@@ -1533,6 +1561,7 @@ upload_token = (shown on the download screen)</pre>
     // Challans is the same table with one type ticked. Price History gets the
     // person's own choice back when they leave it.
     pageNo = 1;          // a different screen is a different list
+    dlDraw();            // the two download buttons, same place on every screen
     if (v === 'challans') { chosenTypes = ['Delivery Challan']; drawChips(); }
     else if (v === 'price') { loadTypes(); drawChips(); }
     if (v === 'reports') loadReports();
@@ -1545,6 +1574,296 @@ upload_token = (shown on the download screen)</pre>
     else if (v === 'debtors' || v === 'creditors') openBalances(v);
     else run();
   }
+
+  /* =====================================================================
+     DOWNLOAD ANY LIST, WITH ITS COLOURS
+
+     Asked for on 26 December. Two buttons -- PDF and Excel -- in the same
+     place on every list screen: at the end of the line that says how many
+     rows there are. PDF first at a phone width, because an .xlsx needs an
+     app he may not have and a PDF just opens.
+
+     THREE RULES THAT ARE EASY TO GET WRONG, SO THEY ARE WRITTEN HERE:
+
+     1 IT DOWNLOADS THE WHOLE LIST, NOT THE PAGE. "pipe" matches 1,476
+       rows and the screen shows 50. A download that silently gives him
+       the first page is worse than no download, because he cannot tell.
+       Price History therefore asks the database again, without a limit;
+       every other screen already holds its whole list.
+     2 IT DOWNLOADS WHAT HE FILTERED. The firm, the search text, the
+       ticked types, the dates, the chip. The file is the list in front
+       of him, extended to its full length.
+     3 THE COLOUR IS NEVER THE ONLY SIGNAL. Every coloured row repeats
+       its reason as a word in a plain column, because he may print this
+       in black and white or send it to someone who cannot tell red from
+       blue.
+
+     Nothing is ever written to a folder: the file goes straight to the
+     phone's downloads through a blob, so there is nothing for git to
+     pick up. See export.js for why both formats are written by hand.
+     ===================================================================== */
+  var DL_WARN_OVER = 3000;        // above this, say the number first
+
+  function dlDraw() {
+    ['search', 'items', 'bal', 'ledger', 'deleted'].forEach(function (k) {
+      var el = $('dl-' + k);
+      if (!el || el.firstChild) return;
+      el.innerHTML =
+        '<span class="dl-note" id="dlnote-' + k + '"></span>' +
+        '<button type="button" class="btn btn-pdf" data-dl="' + k + '" data-fmt="pdf">' +
+        'PDF</button>' +
+        '<button type="button" class="btn" data-dl="' + k + '" data-fmt="xlsx">Excel</button>';
+    });
+  }
+
+  function dlTicked() {
+    // What the type tickboxes actually say, for the header block.
+    return chosenTypes.length === DOC_TYPES.length ? 'all types' : chosenTypes.join(', ');
+  }
+  /* Said on the line itself rather than in an alert box: he is on a phone
+     and a box he has to dismiss to see the result is one tap too many. */
+  function dlSay(which, msg) {
+    var n = $('dlnote-' + which);
+    if (!n) return;
+    n.textContent = msg;
+    clearTimeout(dlSay['_' + which]);
+    dlSay['_' + which] = setTimeout(function () { n.textContent = ''; }, 6000);
+  }
+
+  /* Each builder returns the spec export.js takes, or a promise of one.
+     The columns carry their own width, which the PDF scales to the page. */
+  var DL_BUILD = {
+    items: function () {
+      var list = imMatches();
+      return {
+        title: 'Items', firm: firm, firmName: FIRM_NAME[firm],
+        filters: [['Search', btrim($('imSearch').value)],
+                  ['Chip', imFilter === 'nohsn' ? 'items with no HSN'
+                         : imFilter === 'slab' ? 'items on a slab that no longer exists'
+                         : imFilter === 'dup' ? 'names used more than once' : 'everything']],
+        legend: 'Blue = the first row of a name, by item code. Red = a later row of the ' +
+                'same name — SECOND, not wrong; often the later row holds the better HSN. ' +
+                'Amber = no HSN.',
+        total: imRows.length,
+        columns: [
+          { key: 'code', label: 'Item code', w: 11 },
+          { key: 'item', label: 'Item', w: 38 },
+          { key: 'dup',  label: 'Duplicate name', w: 16 },
+          { key: 'hsn',  label: 'HSN', w: 12 },
+          { key: 'flag', label: 'Flag', w: 18 },
+          { key: 'unit', label: 'Unit', w: 9 },
+          { key: 'alt',  label: 'Alt unit', w: 9 },
+          { key: 'tax',  label: 'Tax category', w: 18 },
+          { key: 'grp',  label: 'Busy group', w: 18 },
+          { key: 'fy',   label: 'Last seen', w: 10 },
+        ],
+        rows: list.map(function (r) {
+          var d = imDupOf(r), twin = imTwinWithHsn(r);
+          var flags = [];
+          if (imNoHsn(r)) flags.push('no HSN');
+          if (twin) flags.push('code ' + twin.item_code + ' has HSN ' + twin.hsn);
+          if (imDeadSlab(r)) flags.push('slab no longer exists');
+          return {
+            look: d ? (d.rank === 1 ? 'first' : 'dup') : (imNoHsn(r) ? 'amber'
+                     : (imDeadSlab(r) ? 'danger' : 'plain')),
+            cells: {
+              code: r.item_code, item: r.item,
+              dup: d ? ((d.rank === 1 ? 'first' : 'duplicate') + ' · ' + d.rank + ' of ' + d.n) : '',
+              hsn: r.hsn || '', flag: flags.join(' · '),
+              unit: r.unit || '', alt: r.alt_unit || '',
+              tax: r.tax_category || '', grp: r.busy_group || '', fy: r.fy || '',
+            },
+          };
+        }),
+      };
+    },
+
+    bal: function () {
+      var d = balData || { rows: [], nil: [] };
+      var q = btrim($('balSearch').value);
+      var live = q ? REFUI.contains(d.rows || [], q, 'party') : (d.rows || []);
+      var nil = q ? REFUI.contains(d.nil_rows || [], q, 'party') : (d.nil_rows || []);
+      var rows = live.map(function (r) {
+        return { look: r.side === 'Dr' ? 'rec' : 'pay',
+                 cells: { party: r.party, amount: Math.abs(Number(r.balance)),
+                          side: r.side, what: r.side === 'Dr' ? 'they owe us' : 'we owe them' } };
+      }).concat(nil.map(function (r) {
+        return { look: 'grey',
+                 cells: { party: r.party, amount: 0, side: 'nil', what: 'nothing outstanding' } };
+      }));
+      return {
+        title: balWhich === 'debtors' ? 'Debtors' : 'Creditors',
+        firm: firm, firmName: FIRM_NAME[firm],
+        filters: [['Search', q], ['Balance as at', $('balOn').value || 'the latest year loaded'],
+                  ['Group', BAL_GROUP[balWhich]]],
+        legend: 'The two sides are never netted against each other. Dr = they owe us, ' +
+                'Cr = we owe them (an advance). Parties with nothing outstanding are ' +
+                'listed at the end, marked nil.',
+        columns: [
+          { key: 'party',  label: 'Party', w: 46 },
+          { key: 'amount', label: 'Amount', type: 'number', w: 16 },
+          { key: 'side',   label: 'Side', w: 8 },
+          { key: 'what',   label: 'Which way', w: 20 },
+        ],
+        rows: rows,
+      };
+    },
+
+    ledger: function () {
+      var d = lgData || { rows: [] };
+      return {
+        title: 'Party ledger', firm: firm, firmName: FIRM_NAME[firm],
+        filters: [['Party', btrim($('lgParty').value)],
+                  ['From', $('lgFrom').value], ['To', $('lgTo').value]],
+        legend: 'Dr and Cr are kept apart and never netted into one figure. ' +
+                'A balance belongs to the financial year it was asked for.',
+        columns: [
+          { key: 'date', label: 'Date', type: 'date', w: 12 },
+          { key: 'type', label: 'Type', w: 16 },
+          { key: 'vch',  label: 'Vch No', w: 14 },
+          { key: 'part', label: 'Particulars', w: 42 },
+          { key: 'dr',   label: 'Debit', type: 'number', w: 14 },
+          { key: 'cr',   label: 'Credit', type: 'number', w: 14 },
+          { key: 'bal',  label: 'Running balance', type: 'number', w: 16 },
+          { key: 'side', label: 'Side', w: 8 },
+        ],
+        rows: (d.rows || []).map(function (r) {
+          var side = Number(r.balance) >= 0 ? 'Dr' : 'Cr';
+          return { look: Number(r.debit) ? 'rec' : (Number(r.credit) ? 'pay' : 'plain'),
+                   cells: { date: r.vch_date, type: r.doc_type, vch: r.vch_no,
+                            part: r.particulars, dr: Number(r.debit) || '',
+                            cr: Number(r.credit) || '',
+                            bal: Math.abs(Number(r.balance)), side: side } };
+        }),
+      };
+    },
+
+    deleted: function () {
+      return {
+        title: 'Gone from Busy', firm: firm, firmName: FIRM_NAME[firm],
+        filters: [['Shows', 'rows that were in Busy and are not there now']],
+        legend: 'Sometimes a genuine correction, sometimes not. These rows do not appear ' +
+                'in price history, challans or reports.',
+        columns: [
+          { key: 'date', label: 'Date', type: 'date', w: 12 }, { key: 'fy', label: 'FY', w: 9 },
+          { key: 'type', label: 'Type', w: 16 }, { key: 'vch', label: 'Vch No', w: 13 },
+          { key: 'party', label: 'Party', w: 32 }, { key: 'item', label: 'Item', w: 32 },
+          { key: 'qty', label: 'Qty', type: 'number', w: 10 },
+          { key: 'amount', label: 'Amount', type: 'number', w: 15 },
+          { key: 'when', label: 'Noticed', type: 'date', w: 13 },
+          { key: 'back', label: 'Came back', w: 12 },
+        ],
+        rows: delRows.map(function (r) {
+          return { look: r.restored_at ? 'amber' : 'danger',
+                   cells: { date: r.vch_date, fy: r.fy, type: r.doc_type, vch: r.vch_no,
+                            party: r.party, item: r.item, qty: Number(r.qty) || '',
+                            amount: Number(r.amount) || '',
+                            when: r.deleted_at ? r.deleted_at.slice(0, 10) : '',
+                            back: r.restored_at ? 'came back' : '' } };
+        }),
+      };
+    },
+
+    /* THE ONE THAT HAS TO ASK AGAIN. The screen holds one page; the file
+       holds every matching row, so the same filters go back to the
+       database without a limit. */
+    search: function () {
+      var q = $('q').value.trim();
+      var filters = {
+        p_company: firm, p_query: q || null, p_party: null,
+        p_doc_types: chosenTypes,
+        p_date_from: $('from').value || null, p_date_to: $('to').value || null,
+      };
+      var spec = {
+        title: view === 'challans' ? 'Challans' : 'Price History',
+        firm: firm, firmName: FIRM_NAME[firm],
+        filters: [['Search', q], ['Voucher types', dlTicked()],
+                  ['From', $('from').value], ['To', $('to').value]],
+        legend: 'Amber = a rate far above the usual one for that item, which is usually ' +
+                'tonnes billed as kilograms. Every row that is marked says so in the ' +
+                'Rate check column as well.',
+        total: totalRows,
+        /* These widths are the Excel column widths AND the share of the
+           PDF page each column gets. The first real PDF cut "12 Dec 2025"
+           down to "12 Dec 2..." and "far above the usual rate" to "far
+           above the us...", so Date and Rate check were widened and Type,
+           Party and Item gave up the room. Read the file, not the code. */
+        columns: [
+          { key: 'date', label: 'Date', type: 'date', w: 14 }, { key: 'type', label: 'Type', w: 14 },
+          { key: 'vch', label: 'Vch No', w: 11 }, { key: 'party', label: 'Party', w: 26 },
+          { key: 'item', label: 'Item', w: 22 }, { key: 'desc', label: 'Description', w: 22 },
+          { key: 'qty', label: 'Qty', type: 'number', w: 10 },
+          { key: 'rate', label: 'Rate', type: 'number', w: 14 },
+          { key: 'amount', label: 'Amount', type: 'number', w: 15 },
+          { key: 'check', label: 'Rate check', w: 24 }, { key: 'fy', label: 'FY', w: 9 },
+        ],
+        rows: [],
+      };
+      return Promise.resolve(REF.supabase().rpc('busy_search',
+        Object.assign({}, filters, { p_limit: Math.max(1, totalRows), p_offset: 0 })))
+        .then(function (res) {
+          if (!res || res.error) throw new Error((res && res.error && res.error.message) ||
+                                                 'the history could not be read');
+          spec.rows = (res.data || []).map(function (r) {
+            var note = r.is_extreme_rate ? 'far above the usual rate'
+                     : (r.is_lump_sum ? 'no rate — billed as one job' : '');
+            return { look: r.is_extreme_rate ? 'amber' : 'plain',
+                     cells: { date: r.vch_date, type: r.doc_type, vch: r.vch_no,
+                              party: r.party, item: r.item, desc: r.description,
+                              qty: Number(r.qty) || '', rate: Number(r.rate) || '',
+                              amount: Number(r.amount) || '', check: note, fy: r.fy } };
+          });
+          return spec;
+        });
+    },
+  };
+
+  /* How many rows the file WOULD hold, known before it is built, so a big
+     one can say the number first. busy_history holds 98,644 rows and an
+     unfiltered Price History is not something to start on a phone without
+     warning. */
+  function dlCount(which) {
+    if (which === 'search') return totalRows || 0;
+    if (which === 'items') return imMatches().length;
+    if (which === 'ledger') return ((lgData || {}).rows || []).length;
+    if (which === 'deleted') return delRows.length;
+    if (which === 'bal') {
+      var d = balData || {}, q = btrim($('balSearch').value);
+      var a = q ? REFUI.contains(d.rows || [], q, 'party') : (d.rows || []);
+      var b = q ? REFUI.contains(d.nil_rows || [], q, 'party') : (d.nil_rows || []);
+      return a.length + b.length;
+    }
+    return 0;
+  }
+
+  function dlGo(which, fmt, btn) {
+    var n = dlCount(which);
+    if (!n) { dlSay(which, 'There is nothing on this screen to download yet.'); return; }
+    if (n > DL_WARN_OVER && !window.confirm(
+        'This will build a file of ' + inr.format(n) + ' rows. On a phone that can take a ' +
+        'minute or two.\n\nOK to carry on, or Cancel and narrow the list first?')) return;
+
+    var was = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Building…';
+    Promise.resolve()
+      .then(function () { return DL_BUILD[which](); })
+      .then(function (spec) {
+        spec.made = new Date();
+        var blob = fmt === 'pdf' ? REFX.pdf(spec) : REFX.xlsx(spec);
+        var name = REFX.save(blob, REFX.fileName(spec, fmt));
+        dlSay(which, spec.rows.length + ' rows downloaded as ' + name);
+      })
+      .catch(function (err) {
+        dlSay(which, 'The download did not finish: ' + ((err && err.message) || err));
+      })
+      .then(function () { btn.disabled = false; btn.textContent = was; });
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-dl]');
+    if (b) dlGo(b.dataset.dl, b.dataset.fmt, b);
+  });
 
   /* ---------------- what went, and which years are still checked ------- */
   /* These four tables are WATCHED, not called. Each is written in three
@@ -1571,6 +1890,7 @@ upload_token = (shown on the download screen)</pre>
     });
   }
 
+  var delRows = [];
   function loadDeleted() {
     $('fyRows').innerHTML = '<tr><td colspan="6" class="loading">Looking…</td></tr>';
     $('deletedRows').innerHTML = '<tr><td colspan="10" class="loading">Looking…</td></tr>';
@@ -1606,6 +1926,10 @@ upload_token = (shown on the download screen)</pre>
       .then(function (res) {
         if (!res) return;
         var rows = res.data || [];
+        delRows = rows;                 // the download wants the list, not the markup
+        $('delCount').textContent = rows.length
+          ? rows.length + ' rows gone from Busy — ' + FIRM_NAME[firm] : '';
+        dlDraw();
         if (!rows.length) {
           $('deletedRows').innerHTML =
             '<tr><td colspan="10" class="loading">Nothing has gone missing from Busy. Good.</td></tr>';

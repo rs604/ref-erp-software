@@ -13,3 +13,10 @@ tests/shots/
 busy_items*.csv
 busy_rows*.csv
 busy_history*.csv
+
+# A download from any Busy screen. It holds real customer names, items and
+# prices, and this repository is PUBLIC. The page writes it straight to the
+# phone's downloads and never into a folder, so nothing should ever appear
+# here -- these two lines are the second lock, not the first.
+*.xlsx
+*.pdf

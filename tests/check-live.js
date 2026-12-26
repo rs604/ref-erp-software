@@ -37,7 +37,7 @@ const BRANCH = process.env.LIVE_BRANCH || 'main';
 
 /* Everything the browser actually downloads. */
 const SHIPPED = ['index.html', 'admin.html', 'busy.html', 'submit.html', 'reset.html',
-                 'nav.js', 'ui.js', 'app-config.js', 'documentation.js',
+                 'nav.js', 'ui.js', 'app-config.js', 'documentation.js', 'export.js',
                  'theme.css', 'ui.css', 'version.txt'];
 
 /* Things that must be IN what main serves, named so a failure says what is
